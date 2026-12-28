@@ -6,6 +6,7 @@ packages:
   - schema
   - authz
   - service
+  - capture-worker
 
 # Build scripts that must be allowed to run during install:
 # - @bufbuild/buf's postinstall downloads the buf CLI binary, used by schema's

@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:js_interop';
 
+import 'package:pixeltrace_proto/pixeltrace/coord/v1/session.pb.dart';
 import 'package:pixeltrace_proto/pixeltrace/types/v1/types.pb.dart';
 import 'package:web/web.dart' as web;
 
@@ -8,40 +10,45 @@ import '../config.dart';
 import '../connection.dart';
 import '../errors.dart';
 import 'canvas_compositor.dart';
+import 'capture_worker.dart';
 import 'frame_pump.dart';
 import 'session_rpc.dart';
 import 'web_video_source.dart';
 
 /// The single codec this path encodes with.
 ///
-/// H.264 constrained baseline, level 3.1 — deliberately the most permissive
+/// H.264 constrained baseline, level 3.1, deliberately the most permissive
 /// profile that covers the encode size, because the probe is a support check
 /// and not a negotiation. There is no codec ladder and no container switching:
 /// a browser that cannot do this is one the WebCodecs path does not run on.
 const _kCodec = 'avc1.42001f';
 
+/// How long [WebcodecsConnection.close] waits for the worker to confirm it
+/// delivered the end of the session before falling back to the rpc.
+const _kEndTimeout = Duration(seconds: 3);
+
+/// Minimum gap between attempts to start a session in place of one the server
+/// finalized.
+const _kRenewRetryMs = 5000;
+
 /// A connection that encodes, muxes, and uploads from the client.
 ///
 /// This is the second of the two ingest paths, selected by
-/// [PixeltraceTransport]. It currently composites and then drops frames: the
-/// worker that encodes them arrives with the capture-worker package, and the
-/// upload socket with it.
+/// [PixeltraceTransport]. The page composites frames and hands them to a
+/// worker, which owns the encoder, the muxer, and the upload socket.
 ///
 /// **What counts as a failure here is not what counts as one on the WebRTC
 /// path.** There, a broken connection means lost frames, so `failed` is right
-/// and rebuilding the media path is the right response. Here an upload stall
-/// loses nothing once the on-disk buffer exists, and rebuilding would force a
-/// needless keyframe. So [PixeltraceConnectionState.failed] is reserved for
-/// the genuinely unrecoverable — the worker dying, an encoder that cannot be
-/// configured, a session the server rejected — and a dropped socket or a
-/// failed fragment upload belongs to internal retry instead. Until the on-disk
-/// buffer lands, an exhausted upload-retry budget really does lose frames and
-/// so belongs on the unrecoverable list; that is the one entry to delete when
-/// the buffer arrives.
+/// and rebuilding the media path is the right response. Here the worker keeps
+/// what the server has not acknowledged and retries the socket itself, so
+/// [PixeltraceConnectionState.failed] is reported only once that retry budget
+/// is spent, or when the worker cannot continue at all. [reestablish] then
+/// resumes the same session where it can and starts a new one where it cannot.
 ///
-/// Nothing asynchronous reports `failed` yet, because nothing here can fail
-/// asynchronously until the worker exists. A failure while establishing is
-/// thrown rather than signalled, the same as on the WebRTC path.
+/// A session the server finalizes on its own (idle timeout, maximum duration)
+/// is not a failure. The next frame, which is to say the next time the screen
+/// changes, starts a new session; starting one at once would record a still
+/// screen until the idle timeout fired again.
 class WebcodecsConnection implements PixeltraceConnection {
   final PixeltraceServiceConfig config;
   final PixeltraceErrorSink sink;
@@ -54,11 +61,22 @@ class WebcodecsConnection implements PixeltraceConnection {
 
   CanvasCompositor? _compositor;
   FramePump? _pump;
+  CaptureWorker? _worker;
+  int _fps = 0;
+
+  /// The session being recorded, or the last one recorded if [_ended].
   SessionId? _sessionId;
 
-  /// Frames composited since [establish], for the progress log below.
-  int _frameCount = 0;
-  double _lastLogMs = 0;
+  /// Whether [_sessionId] is over and a new session has to replace it.
+  bool _ended = false;
+
+  Future<void>? _renewal;
+  double _renewNotBeforeMs = 0;
+
+  /// Consecutive worker failures with nothing encoded in between.
+  int _workerFailures = 0;
+
+  Completer<bool>? _ending;
 
   @override
   String? get sessionId => _sessionId?.id;
@@ -74,7 +92,7 @@ class WebcodecsConnection implements PixeltraceConnection {
   /// Unlike the WebRTC path's `Prepare`, this talks to no server: there is
   /// nothing to negotiate before the upload socket opens. A browser without
   /// H.264 encode support fails here rather than silently recording nothing,
-  /// and the failure is reported as well as thrown so it is measurable — the
+  /// and the failure is reported as well as thrown so it is measurable. The
   /// automatic fall back to WebRTC comes later.
   @override
   Future<void> prepare() async {
@@ -116,8 +134,11 @@ class WebcodecsConnection implements PixeltraceConnection {
 
     final response = await _rpc.beginUpload();
     _sessionId = response.sessionId;
+    _ended = false;
 
     try {
+      _fps = _fpsOf(source);
+      _startSession(response.uploadUrl);
       _startPump(source);
     } catch (_) {
       // The session exists server-side but has no media path, so finalize it
@@ -136,19 +157,35 @@ class WebcodecsConnection implements PixeltraceConnection {
     if (session == null) {
       return;
     }
+    if (_workerFailures > 1) {
+      throw PixeltraceCaptureException(
+        message: 'the capture worker keeps failing',
+      );
+    }
 
     _stopPump();
+    _fps = _fpsOf(source);
 
-    // The URL is the whole credential and the old one may have expired, so a
-    // resume asks for a fresh one against the same session id.
     // Unlike a first connect, a failure here must not finalize: it is the
     // recording being rejoined, and _sessionId still names it, so the caller
     // can attempt another resume.
-    final response = await _rpc.beginUpload(resume: session);
-    _sessionId = response.sessionId;
+    BeginUploadResponse? resumed;
+    if (!_ended) {
+      try {
+        resumed = await _rpc.beginUpload(resume: session);
+      } on SessionEnded {
+        log.fine('ingest session ${session.id} ended; starting a new one');
+        _ended = true;
+      }
+    }
+    if (resumed != null) {
+      _worker!.connect(resumed.uploadUrl);
+    } else {
+      await _renew();
+    }
 
     _startPump(source);
-    log.fine('resumed ingest session ${response.sessionId.id}');
+    log.fine('resumed as ingest session ${_sessionId?.id}');
     _notifyConnectionChange(PixeltraceConnectionState.connected);
   }
 
@@ -167,7 +204,8 @@ class WebcodecsConnection implements PixeltraceConnection {
     compositor.source = _canvasOf(source);
     // A capture-config change arrives as a swap too, so the ceiling rides along
     // with the canvas.
-    _pump?.fps = _fpsOf(source);
+    _fps = _fpsOf(source);
+    _pump?.fps = _fps;
   }
 
   @override
@@ -180,7 +218,14 @@ class WebcodecsConnection implements PixeltraceConnection {
     _sessionId = null;
     log.fine('closing ingest session ${session.id}');
     _stopPump();
-    await _rpc.finishUpload(session);
+
+    final ended = _ended;
+    _ended = false;
+    if (!ended && !await _endWorker()) {
+      // The worker could not say so on the socket, so say it over the rpc.
+      // Whatever the worker had not delivered is lost.
+      await _rpc.finishUpload(session);
+    }
     _notifyConnectionChange(PixeltraceConnectionState.closed);
   }
 
@@ -191,6 +236,7 @@ class WebcodecsConnection implements PixeltraceConnection {
     }
     log.fine('pausing ingest session ${_sessionId!.id}');
     _stopPump();
+    _worker?.pause();
   }
 
   @override
@@ -209,19 +255,117 @@ class WebcodecsConnection implements PixeltraceConnection {
     _pump = null;
     _compositor?.dispose();
     _compositor = null;
+    _worker?.terminate();
+    _worker = null;
   }
 
-  /// No-op until the worker owns the upload socket: finalization then becomes
-  /// an end frame on that socket, sent from the worker, and there is no beacon
-  /// endpoint on this path to stand in for it meanwhile.
+  /// Finalization on this path is an end frame on the upload socket, so the
+  /// unload-safe version of it is asking the worker to send that frame without
+  /// waiting on the encoder. There is no beacon endpoint.
   @override
-  void beaconClose() {}
+  void beaconClose() {
+    if (_sessionId != null && !_ended) {
+      _worker?.end(immediate: true);
+    }
+  }
 
   @override
   void addListener(PixeltraceConnectionCallback cb) => _listeners.add(cb);
 
   @override
   void removeListener(PixeltraceConnectionCallback cb) => _listeners.remove(cb);
+
+  /// Points the worker at a new session, creating the worker on first use.
+  void _startSession(String uploadUrl) {
+    final worker = _worker ??= CaptureWorker(
+      url: config.workerUrl,
+      onEvent: _onWorkerEvent,
+    );
+    worker.start(
+      uploadUrl: uploadUrl,
+      codec: _kCodec,
+      width: kDefaultEncodeWidth,
+      height: kDefaultEncodeHeight,
+      fps: _fps,
+    );
+  }
+
+  /// Replaces an ended session with a new one. Concurrent callers share one
+  /// attempt.
+  Future<void> _renew() => _renewal ??= () async {
+    try {
+      final response = await _rpc.beginUpload();
+      if (_sessionId == null || _disposed) {
+        // Closed while the rpc was in flight, so nothing will ever use it.
+        await _rpc.finishUpload(response.sessionId);
+        return;
+      }
+      _sessionId = response.sessionId;
+      _ended = false;
+      _startSession(response.uploadUrl);
+      log.fine('uploading ingest session ${response.sessionId.id}');
+    } finally {
+      _renewal = null;
+    }
+  }();
+
+  /// Asks the worker to finish the session, and reports whether it told the
+  /// server so.
+  Future<bool> _endWorker() async {
+    final worker = _worker;
+    if (worker == null) {
+      return false;
+    }
+    final ending = _ending = Completer<bool>();
+    worker.end(immediate: false);
+    return ending.future.timeout(_kEndTimeout, onTimeout: () => false);
+  }
+
+  void _onWorkerEvent(CaptureWorkerEvent event) {
+    switch (event) {
+      case WorkerStats s:
+        if (s.encoded > 0) {
+          _workerFailures = 0;
+        }
+        if (s.encoded > 0 || s.skipped > 0) {
+          log.fine(
+            'encoded ${s.encoded} frames (${s.bytes} bytes), '
+            'skipped ${s.skipped}',
+          );
+        }
+
+      case WorkerEnded e:
+        final ending = _ending;
+        _ending = null;
+        if (ending != null && !ending.isCompleted) {
+          ending.complete(e.delivered);
+        }
+
+      case WorkerSessionFinalized():
+        log.fine('ingest session ${_sessionId?.id} finalized by the server');
+        _ended = true;
+
+      case WorkerDisconnected():
+        _notifyConnectionChange(PixeltraceConnectionState.failed);
+
+      case WorkerFailed f:
+        sink.report(
+          PixeltraceCaptureException(message: f.message),
+          StackTrace.current,
+        );
+        // A worker that failed may hold an encoder in any state, so the next
+        // session gets a new one.
+        _worker?.terminate();
+        _worker = null;
+        _workerFailures++;
+        final session = _sessionId;
+        if (session != null && !_ended) {
+          _ended = true;
+          unawaitedCatchErr(_rpc.finishUpload(session), sink: sink);
+          _notifyConnectionChange(PixeltraceConnectionState.failed);
+        }
+    }
+  }
 
   void _startPump(PixeltraceVideoSource source) {
     final compositor = _compositor ??= CanvasCompositor(
@@ -230,14 +374,13 @@ class WebcodecsConnection implements PixeltraceConnection {
     );
     compositor.source = _canvasOf(source);
 
-    _frameCount = 0;
-    _lastLogMs = web.window.performance.now();
     final pump = _pump ??= FramePump(
       compositor: compositor,
-      fps: _fpsOf(source),
+      fps: _fps,
       onFrame: _onFrame,
       sink: sink,
     );
+    pump.fps = _fps;
     pump.start();
   }
 
@@ -246,24 +389,20 @@ class WebcodecsConnection implements PixeltraceConnection {
     _compositor?.source = null;
   }
 
-  /// Where the encoder goes.
-  ///
-  /// Until the capture worker lands there is nothing to transfer the frame to,
-  /// so it is closed immediately — a frame not closed is a GPU allocation held
-  /// forever. The rate is logged about once a second, which is what makes the
-  /// pump observable in the example app.
   void _onFrame(web.VideoFrame frame) {
+    final worker = _worker;
+    if (worker != null && !_ended) {
+      worker.frame(frame);
+      return;
+    }
     frame.close();
 
-    _frameCount++;
+    // The screen changed after the server finalized the session, so there is
+    // something to record again.
     final nowMs = web.window.performance.now();
-    final elapsedMs = nowMs - _lastLogMs;
-    if (elapsedMs >= 1000) {
-      log.fine(
-        'composited ${(_frameCount * 1000 / elapsedMs).toStringAsFixed(1)} fps',
-      );
-      _frameCount = 0;
-      _lastLogMs = nowMs;
+    if (_ended && _workerFailures <= 1 && nowMs >= _renewNotBeforeMs) {
+      _renewNotBeforeMs = nowMs + _kRenewRetryMs;
+      unawaitedCatchErr(_renew(), sink: sink);
     }
   }
 

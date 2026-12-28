@@ -6,6 +6,15 @@ const _kProjectKey = String.fromEnvironment(
   defaultValue: 'your-project-key',
 );
 
+// Both default to production and the WebRTC path; override them to try the
+// example against another deployment or to start on the WebCodecs path.
+const _kEndpoint = String.fromEnvironment(
+  'PIXELTRACE_ENDPOINT',
+  defaultValue: 'https://ingest.pixeltrace.dev',
+);
+const _kStartOnWebcodecs =
+    String.fromEnvironment('PIXELTRACE_TRANSPORT') == 'webcodecs';
+
 void main() {
   runApp(const ExampleApp());
 }
@@ -18,7 +27,9 @@ class ExampleApp extends StatefulWidget {
 }
 
 class _ExampleAppState extends State<ExampleApp> {
-  var _transport = PixeltraceTransport.webrtc;
+  var _transport = _kStartOnWebcodecs
+      ? PixeltraceTransport.webcodecs
+      : PixeltraceTransport.webrtc;
 
   @override
   Widget build(BuildContext context) {
@@ -27,6 +38,7 @@ class _ExampleAppState extends State<ExampleApp> {
     return Pixeltrace(
       serviceConfig: PixeltraceServiceConfig(
         projectKey: _kProjectKey,
+        endpoint: _kEndpoint,
         transport: _transport,
       ),
       // Capture is off in debug builds by default; the example is run in debug

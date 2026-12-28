@@ -11,4 +11,11 @@ Run with Chrome, passing your project key:
 flutter run -d chrome --dart-define=PIXELTRACE_PROJECT_KEY=your-project-key
 ```
 
+To run against another deployment, or to start on the WebCodecs path, add:
+
+```sh
+--dart-define=PIXELTRACE_ENDPOINT=https://ingest.example.com
+--dart-define=PIXELTRACE_TRANSPORT=webcodecs
+```
+
 [`Pixeltrace`]: ../lib/pixeltrace_flutter.dart
