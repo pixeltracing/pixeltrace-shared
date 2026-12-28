@@ -1,0 +1,23 @@
+{
+  "name": "@pixeltrace/capture-worker",
+  "version": "0.0.1",
+  "private": true,
+  "description": "The web worker that encodes, muxes and uploads a Pixeltrace capture. Ships inside the Flutter package as a built asset.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "packageManager": "pnpm@11.9.0",
+  "scripts": {
+    "build": "esbuild src/worker.ts --bundle --minify --format=iife --target=es2022 --outfile=../../flutter/assets/capture_worker.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "^2.12.1",
+    "@pixeltrace/schema": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.12"
+  }
+}

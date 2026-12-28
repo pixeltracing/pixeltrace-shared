@@ -1,3 +1,4 @@
+import 'package:connectrpc/connect.dart' show Code, ConnectException;
 import 'package:connectrpc/protobuf.dart';
 import 'package:connectrpc/protocol/connect.dart';
 import 'package:connectrpc/web.dart';
@@ -33,6 +34,9 @@ class SessionRpc {
   /// The returned `upload_url` is itself the credential — there is no token to
   /// carry and none to refresh — so a resume calls this again for a fresh one
   /// rather than reusing a URL that may have expired.
+  ///
+  /// Throws [SessionEnded] when [resume] names a session the server has
+  /// already finalized.
   Future<BeginUploadResponse> beginUpload({SessionId? resume}) async {
     try {
       return await _client.beginUpload(
@@ -42,6 +46,11 @@ class SessionRpc {
           clientInfo: SessionPublisherInfo(referrer: web.document.referrer),
         ),
       );
+    } on ConnectException catch (e) {
+      if (resume != null && e.code == Code.notFound) {
+        throw const SessionEnded();
+      }
+      throw PixeltraceServiceException(message: 'begin upload failed: $e');
     } catch (e) {
       throw PixeltraceServiceException(message: 'begin upload failed: $e');
     }
@@ -61,4 +70,9 @@ class SessionRpc {
       // Finalization is always best-effort.
     }
   }
+}
+
+/// The session a resume named has already been finalized server-side.
+class SessionEnded implements Exception {
+  const SessionEnded();
 }
