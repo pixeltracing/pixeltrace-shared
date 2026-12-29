@@ -21,7 +21,7 @@ Add the dependency via `flutter pub add pixeltrace_flutter` or:
 
 ```yaml
 dependencies:
-  pixeltrace_flutter: ^0.0.4
+  pixeltrace_flutter: ^0.0.5
 ```
 
 You'll need a free Pixeltrace account, and a **project key** created on the
