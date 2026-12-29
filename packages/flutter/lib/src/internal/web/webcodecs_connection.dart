@@ -70,6 +70,15 @@ class WebcodecsConnection implements PixeltraceConnection {
   /// Whether [_sessionId] is over and a new session has to replace it.
   bool _ended = false;
 
+  /// The session [beaconClose] has already ended, so an unload seen on more
+  /// than one channel ends it once.
+  String? _beaconedSessionId;
+
+  /// Firefox reports a closing tab as restorable, which the page-state
+  /// dispatcher treats as a pause, so no unload ever reaches [beaconClose]
+  /// from there. `beforeunload` fires either way.
+  late final JSFunction _onBeforeUnload = ((web.Event _) => beaconClose()).toJS;
+
   Future<void>? _renewal;
   double _renewNotBeforeMs = 0;
 
@@ -135,6 +144,7 @@ class WebcodecsConnection implements PixeltraceConnection {
     final response = await _rpc.beginUpload();
     _sessionId = response.sessionId;
     _ended = false;
+    web.window.addEventListener('beforeunload', _onBeforeUnload);
 
     try {
       _fps = _fpsOf(source);
@@ -247,6 +257,7 @@ class WebcodecsConnection implements PixeltraceConnection {
     }
     _disposed = true;
     _listeners.clear();
+    web.window.removeEventListener('beforeunload', _onBeforeUnload);
     await close();
 
     // close() stops the pump, but early-returns when nothing was established.
@@ -264,8 +275,26 @@ class WebcodecsConnection implements PixeltraceConnection {
   /// waiting on the encoder. There is no beacon endpoint.
   @override
   void beaconClose() {
-    if (_sessionId != null && !_ended) {
-      _worker?.end(immediate: true);
+    final session = _sessionId;
+    if (session == null || _ended || _beaconedSessionId == session.id) {
+      return;
+    }
+    _beaconedSessionId = session.id;
+    _worker?.end(immediate: true);
+
+    // The worker ends the session on its socket, but the browser may tear it
+    // down before it gets to. Whichever reaches the server first wins.
+    try {
+      final body =
+          'session_id=${Uri.encodeQueryComponent(session.id)}'
+          '&site_key=${Uri.encodeQueryComponent(config.projectKey)}';
+      web.window.navigator.sendBeacon(
+        '${config.endpoint.replaceFirst(RegExp(r'/+$'), '')}'
+        '/beacon/finish-upload',
+        body.toJS,
+      );
+    } catch (_) {
+      // Best effort, as the page is going away.
     }
   }
 
