@@ -1,6 +1,6 @@
 // Measures what recording costs the host app. Runs a fixed, scripted workload
-// under three conditions (no SDK, WebRTC, WebCodecs), each run in a fresh page
-// load, and offers the collected timings as one JSON file.
+// with and without the SDK, each run in a fresh page load, and offers the
+// collected timings as one JSON file.
 //
 //   flutter build web --release -t lib/bench.dart
 
@@ -16,7 +16,7 @@ import 'package:pixeltrace_flutter/pixeltrace_flutter.dart';
 import 'package:web/web.dart' as web;
 
 const _kStateKey = 'pixeltrace-bench';
-const _kConditions = ['none', 'webrtc', 'webcodecs'];
+const _kConditions = ['none', 'webcodecs'];
 const _kScenarios = ['idle', 'animation', 'scroll', 'burst'];
 
 /// Lets the SDK connect and the engine warm up before anything is measured.
@@ -327,9 +327,6 @@ class _RunState extends State<_Run> with SingleTickerProviderStateMixin {
       serviceConfig: PixeltraceServiceConfig(
         projectKey: widget.state['projectKey'] as String,
         endpoint: widget.state['endpoint'] as String,
-        transport: _condition == 'webcodecs'
-            ? PixeltraceTransport.webcodecs
-            : PixeltraceTransport.webrtc,
       ),
       captureConfig: const PixeltraceCaptureConfig(
         fps: 30,

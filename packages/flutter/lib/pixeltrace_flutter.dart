@@ -4,7 +4,7 @@ library;
 export 'src/pixeltrace.dart' show Pixeltrace;
 
 export 'src/internal/config.dart'
-    show PixeltraceServiceConfig, PixeltraceCaptureConfig, PixeltraceTransport;
+    show PixeltraceServiceConfig, PixeltraceCaptureConfig;
 
 export 'src/internal/errors.dart'
     show

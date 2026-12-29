@@ -33,14 +33,11 @@ const _kRenewRetryMs = 5000;
 
 /// A connection that encodes, muxes, and uploads from the client.
 ///
-/// This is the second of the two ingest paths, selected by
-/// [PixeltraceTransport]. The page composites frames and hands them to a
-/// worker, which owns the encoder, the muxer, and the upload socket.
+/// The page composites frames and hands them to a worker, which owns the
+/// encoder, the muxer, and the upload socket.
 ///
-/// **What counts as a failure here is not what counts as one on the WebRTC
-/// path.** There, a broken connection means lost frames, so `failed` is right
-/// and rebuilding the media path is the right response. Here the worker keeps
-/// what the server has not acknowledged and retries the socket itself, so
+/// A broken socket is not a failure. The worker keeps what the server has not
+/// acknowledged and retries the socket itself, so
 /// [PixeltraceConnectionState.failed] is reported only once that retry budget
 /// is spent, or when the worker cannot continue at all. [reestablish] then
 /// resumes the same session where it can and starts a new one where it cannot.
@@ -90,19 +87,14 @@ class WebcodecsConnection implements PixeltraceConnection {
   @override
   String? get sessionId => _sessionId?.id;
 
-  // No relay track on this path to expire.
-  @override
-  bool get stalled => false;
-
   WebcodecsConnection(this.config, this.sink);
 
   /// Checks that the browser can encode what we are about to hand it.
   ///
-  /// Unlike the WebRTC path's `Prepare`, this talks to no server: there is
-  /// nothing to negotiate before the upload socket opens. A browser without
-  /// H.264 encode support fails here rather than silently recording nothing,
-  /// and the failure is reported as well as thrown so it is measurable. The
-  /// automatic fall back to WebRTC comes later.
+  /// This talks to no server: there is nothing to negotiate before the upload
+  /// socket opens. A browser without H.264 encode support fails here rather
+  /// than silently recording nothing, and the failure is reported as well as
+  /// thrown so it is measurable.
   @override
   Future<void> prepare() async {
     final web.VideoEncoderSupport support;

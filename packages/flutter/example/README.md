@@ -11,11 +11,10 @@ Run with Chrome, passing your project key:
 flutter run -d chrome --dart-define=PIXELTRACE_PROJECT_KEY=your-project-key
 ```
 
-To run against another deployment, or to start on the WebCodecs path, add:
+To run against another deployment, add:
 
 ```sh
 --dart-define=PIXELTRACE_ENDPOINT=https://ingest.example.com
---dart-define=PIXELTRACE_TRANSPORT=webcodecs
 ```
 
 [`Pixeltrace`]: ../lib/pixeltrace_flutter.dart
@@ -23,7 +22,7 @@ To run against another deployment, or to start on the WebCodecs path, add:
 ## Benchmark
 
 `lib/bench.dart` measures what recording costs the host app. It runs a scripted
-workload with no SDK, with WebRTC and with WebCodecs, a fresh page load per run,
+workload with and without the SDK, a fresh page load per run,
 and ends with a button that downloads the timings as JSON.
 
 ```sh

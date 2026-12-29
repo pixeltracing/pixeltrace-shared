@@ -105,14 +105,8 @@ class MediaLink extends EventWorkQueue<MediaLinkState, MediaLinkEvent> {
         return null;
 
       // The media path dropped, but the session is still live server-side, so
-      // we can try resuming it.
-      //
-      // What reaches here differs by transport, and deliberately so. A WebRTC
-      // peer connection that fails has lost frames, as has one whose track the
-      // relay discarded after a long still stretch, so rebuilding is the right
-      // response. The upload path reports failed only for the genuinely
-      // unrecoverable, and handles a stalled socket by retrying inside itself;
-      // rebuilding there would cost a keyframe and save nothing.
+      // we can try resuming it. The connection reports failed only once its
+      // own socket retries are spent.
       case ((MediaLinkState.connected, Drop())):
         if (!_retry.schedule()) {
           _disconnect();
@@ -130,20 +124,11 @@ class MediaLink extends EventWorkQueue<MediaLinkState, MediaLinkEvent> {
 
       // A scheduled attempt that landed after we had already recovered, or a
       // wake that found the media path healthy - ignore
-      case ((MediaLinkState.connected, Resume()))
-          when !(_connection?.stalled ?? false):
+      case ((MediaLinkState.connected, Resume())):
         return null;
 
-      // The one place a media path is rebuilt. A wake that finds the session
-      // stalled also lands here: the stall watcher would force a rebuild once
-      // frames resume anyway, but this gets it done before the user interacts
-      // rather than after.
-      case ((
-        MediaLinkState.reconnecting ||
-            MediaLinkState.paused ||
-            MediaLinkState.connected,
-        Resume(),
-      )):
+      // The one place a media path is rebuilt.
+      case ((MediaLinkState.reconnecting || MediaLinkState.paused, Resume())):
         _retry.cancel();
         final source = _surface.source;
         if (source == null) {
@@ -165,13 +150,9 @@ class MediaLink extends EventWorkQueue<MediaLinkState, MediaLinkEvent> {
         return MediaLinkState.connected;
 
       // A new source for the live session: the platform swapped our surface
-      // out, or the host changed capture config.
-      //
-      // Whether this can end the recording is the transport's call. On WebRTC
-      // it replaces the outgoing track and a failure is fatal to the session.
-      // On the upload path it only points the compositor at another canvas —
-      // the encode size is fixed, so a differently sized replacement just gets
-      // a different fit — and cannot fail at all.
+      // out, or the host changed capture config. This only points the
+      // compositor at another canvas: the encode size is fixed, so a
+      // differently sized replacement just gets a different fit.
       case ((MediaLinkState.connected, Rebind r)):
         _surface.source = r.source;
         try {
@@ -254,8 +235,6 @@ class MediaLink extends EventWorkQueue<MediaLinkState, MediaLinkEvent> {
         // We issued the close, so we already did the necessary cleanup.
         break;
       case PixeltraceConnectionState.failed:
-        // Unrecoverable, by whatever the transport's own definition of that
-        // is. See the Drop arm above for why the two do not agree.
         send(Drop());
         break;
     }

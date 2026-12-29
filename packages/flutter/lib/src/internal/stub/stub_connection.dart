@@ -8,13 +8,10 @@ PixeltraceConnection createConnection(
   PixeltraceErrorSink sink,
 ) => StubConnection(config, sink);
 
-/// A no-op connection used on platforms without a WebRTC ingest implementation.
+/// A no-op connection used on platforms without an ingest implementation.
 class StubConnection implements PixeltraceConnection {
   @override
   String? get sessionId => null;
-
-  @override
-  bool get stalled => false;
 
   StubConnection(PixeltraceServiceConfig config, PixeltraceErrorSink sink);
 

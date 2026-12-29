@@ -2,24 +2,10 @@ import 'package:flutter/foundation.dart';
 
 const kDefaultEndpoint = 'https://ingest.pixeltrace.dev';
 
-/// Encode dimensions the WebCodecs path composites and encodes at. Fixed for
-/// the whole session, so a surface swap only changes the fit, never the
-/// encoder. Moves onto [PixeltraceCaptureConfig] once encode configuration
-/// lands.
+/// Dimensions frames are composited and encoded at. Fixed for the whole
+/// session, so a surface swap only changes the fit, never the encoder.
 const kDefaultEncodeWidth = 1280;
 const kDefaultEncodeHeight = 720;
-
-/// Which ingest path carries the captured video.
-///
-/// Both paths run from the same public API so they can be measured against
-/// each other; one of them is expected to be removed once they have been.
-enum PixeltraceTransport {
-  /// The browser encodes and paces, and a peer connection carries the media.
-  webrtc,
-
-  /// The client encodes, muxes, and uploads fragmented MP4 itself.
-  webcodecs,
-}
 
 /// Where and how the SDK connects to Pixeltrace.
 class PixeltraceServiceConfig {
@@ -29,12 +15,7 @@ class PixeltraceServiceConfig {
   /// URL of the ingest service.
   final String endpoint;
 
-  /// Which ingest path to use. Changing this at runtime ends the current
-  /// recording and starts a new one, since the two are not the same session.
-  final PixeltraceTransport transport;
-
-  /// Overrides where the [PixeltraceTransport.webcodecs] path loads its capture
-  /// worker from. Null serves the copy bundled with the package, which is what
+  /// Overrides where the capture worker is loaded from. Null serves the copy bundled with the package, which is what
   /// nearly every host wants; set it only when a content security policy
   /// requires the bundle to come from your own origin.
   final String? workerUrl;
@@ -42,7 +23,6 @@ class PixeltraceServiceConfig {
   const PixeltraceServiceConfig({
     required this.projectKey,
     this.endpoint = kDefaultEndpoint,
-    this.transport = PixeltraceTransport.webrtc,
     this.workerUrl,
   });
 
@@ -52,11 +32,10 @@ class PixeltraceServiceConfig {
       other is PixeltraceServiceConfig &&
           projectKey == other.projectKey &&
           endpoint == other.endpoint &&
-          transport == other.transport &&
           workerUrl == other.workerUrl;
 
   @override
-  int get hashCode => Object.hash(projectKey, endpoint, transport, workerUrl);
+  int get hashCode => Object.hash(projectKey, endpoint, workerUrl);
 }
 
 class PixeltraceCaptureConfig {
