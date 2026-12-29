@@ -1,3 +1,8 @@
+## 0.0.5
+
+- Send video in shorter pieces while a session is being watched live, so the
+  live view runs about a second behind. Unwatched sessions are unaffected.
+
 ## 0.0.4
 
 - Remove `transport` argument of `PixeltraceServiceConfig` and the
