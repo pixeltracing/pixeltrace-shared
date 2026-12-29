@@ -3,7 +3,7 @@ import {
   EndOfUpload_Reason,
   KeyframeRequest_Reason,
 } from "@pixeltrace/schema/pixeltrace/coord/v1/upload_pb.js";
-import { Fragmenter } from "./fragmenter.js";
+import { Fragmenter, kFragmentUs } from "./fragmenter.js";
 import { initSegment } from "./mp4.js";
 import { Uplink, type DownReason, type Init } from "./uplink.js";
 
@@ -17,6 +17,12 @@ const kMinStepUs = 1000;
 const kTimerMs = 50;
 const kSettleMs = 250;
 const kTickMs = 5000;
+
+// While someone watches live, video is cut finer, so that less of it is held
+// back here before the viewer can have it. Nobody watching pays for that.
+const kWatchedMs = 15_000;
+const kWatchedTickMs = 500;
+const kWatchedFragmentUs = 500_000;
 const kStatsMs = 5000;
 
 interface StartMessage {
@@ -72,6 +78,7 @@ class Capture {
   /** Whether a tick has closed out the last burst of real frames. */
   private settled = true;
   private lastActivityMs = 0;
+  private watchedUntilMs = 0;
 
   private paused = false;
   private ended = false;
@@ -90,6 +97,10 @@ class Capture {
           this.keyedSinceConnect
         ) {
           return;
+        }
+        // The server repeats this request for as long as a viewer stays.
+        if (reason === KeyframeRequest_Reason.VIEWER_JOINED) {
+          this.watchedUntilMs = performance.now() + kWatchedMs;
         }
         this.wantKey = true;
         this.keyTick = true;
@@ -181,7 +192,8 @@ class Capture {
       return;
     }
     const idleMs = performance.now() - this.lastActivityMs;
-    if (this.keyTick || idleMs >= (this.settled ? kTickMs : kSettleMs)) {
+    const tickMs = this.watched ? kWatchedTickMs : kTickMs;
+    if (this.keyTick || idleMs >= (this.settled ? tickMs : kSettleMs)) {
       this.encode(this.clockUs(), true);
     }
   }
@@ -242,6 +254,10 @@ class Capture {
       (performance.timeOrigin + performance.now() - this.config.timeOrigin) *
         1000,
     );
+  }
+
+  private get watched(): boolean {
+    return performance.now() < this.watchedUntilMs;
   }
 
   private busy(): boolean {
@@ -352,6 +368,7 @@ class Capture {
     this.encoded += 1;
     this.bytes += data.length;
 
+    this.fragmenter.spanUs = this.watched ? kWatchedFragmentUs : kFragmentUs;
     const fragment = this.fragmenter.push({ ptsUs, data, keyframe }, tick);
     if (fragment) {
       this.uplink.push(fragment, this.init);

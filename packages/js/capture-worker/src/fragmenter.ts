@@ -35,16 +35,19 @@ export class Fragmenter {
   /** Where the emitted timeline ends, in us. */
   endUs = 0;
 
+  /** How long a fragment of steady motion runs before it is cut, in us. */
+  spanUs = kFragmentUs;
+
   /**
    * Adds a chunk. Returns the fragment it completes, if any: a keyframe always
    * opens a new fragment, `cut` forces one, and otherwise a fragment closes
-   * once it spans `kFragmentUs`.
+   * once it spans `spanUs`.
    */
   push(chunk: EncodedChunk, cut = false): Fragment | undefined {
     const first = this.pending[0];
     const due =
       first !== undefined &&
-      (cut || chunk.keyframe || chunk.ptsUs - first.ptsUs >= kFragmentUs);
+      (cut || chunk.keyframe || chunk.ptsUs - first.ptsUs >= this.spanUs);
     const out = due ? this.emit(chunk.ptsUs) : undefined;
     this.pending.push(chunk);
     return out;
