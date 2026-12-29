@@ -32,6 +32,19 @@ describe("Fragmenter", () => {
     expect(out[0]!.chunks).toHaveLength(2);
   });
 
+  it("cuts at a shorter span when given one", () => {
+    const f = new Fragmenter();
+    f.spanUs = 500_000;
+    const out = feed(f, [
+      chunk(0, true),
+      chunk(250_000),
+      chunk(500_000),
+      chunk(750_000),
+      chunk(1_000_000),
+    ]);
+    expect(out.map((o) => o.durationMs)).toEqual([500, 500]);
+  });
+
   it("opens a new fragment at every keyframe", () => {
     const f = new Fragmenter();
     const out = feed(f, [chunk(0, true), chunk(100_000), chunk(200_000, true)]);
