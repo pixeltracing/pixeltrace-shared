@@ -53,20 +53,42 @@ class CounterPage extends StatefulWidget {
 
 class _CounterPageState extends State<CounterPage> {
   int _count = 0;
+  bool _animate = false;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Pixeltrace Example')),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Text('This screen is being streamed to Pixeltrace.'),
-            const SizedBox(height: 16),
-            Text('$_count', style: Theme.of(context).textTheme.displayMedium),
-          ],
-        ),
+      body: Column(
+        children: [
+          const SizedBox(height: 16),
+          const Text('This screen is being streamed to Pixeltrace.'),
+          const SizedBox(height: 16),
+          Text('$_count', style: Theme.of(context).textTheme.displayMedium),
+          // Steady motion and scrolling, to see how each comes through in a
+          // recording or a live view.
+          SwitchListTile(
+            title: const Text('Animate'),
+            value: _animate,
+            onChanged: (value) => setState(() => _animate = value),
+          ),
+          SizedBox(
+            height: 48,
+            child: _animate
+                ? const Center(child: CircularProgressIndicator())
+                : null,
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: ListView.builder(
+              itemCount: 100,
+              itemBuilder: (context, index) => ListTile(
+                leading: CircleAvatar(child: Text('${index + 1}')),
+                title: Text('Row ${index + 1}'),
+              ),
+            ),
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: () => setState(() => _count++),
