@@ -41,8 +41,7 @@ class FakeConnection implements PixeltraceConnection {
   /// Whether anything is subscribed to state changes.
   bool get hasListeners => _listeners.isNotEmpty;
 
-  /// Reports [state] to the subscribers, the way the real transport does when
-  /// the peer connection changes underneath it.
+  /// Reports [state] to the subscribers, the way the real connection does.
   void emit(PixeltraceConnectionState state) {
     for (final cb in [..._listeners]) {
       cb(state);
@@ -51,9 +50,6 @@ class FakeConnection implements PixeltraceConnection {
 
   @override
   String? get sessionId => _live ? 'fake-session' : null;
-
-  @override
-  bool stalled = false;
 
   @override
   Future<void> prepare() async {
@@ -80,7 +76,6 @@ class FakeConnection implements PixeltraceConnection {
     }
     _source = source;
     _live = true;
-    stalled = false;
   }
 
   @override

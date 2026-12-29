@@ -2,8 +2,8 @@
 
 Stream a running Flutter web app's UI to [Pixeltrace](https://pixeltrace.dev).
 
-`pixeltrace_flutter` captures your app's rendered output and ingests it over
-WebRTC, so you can watch and trace real sessions from the Pixeltrace dashboard.
+`pixeltrace_flutter` captures your app's rendered output and uploads it as
+video, so you can watch and trace real sessions from the Pixeltrace dashboard.
 
 ## Platform support
 
@@ -45,8 +45,7 @@ void main() {
 }
 ```
 
-The widget connects to the ingest service, establishes a WebRTC session, and
-starts a capture automatically. It tears everything down and stops capturing
+The widget connects to the ingest service and starts a capture automatically. It tears everything down and stops capturing
 when removed from the tree.
 
 ## Example

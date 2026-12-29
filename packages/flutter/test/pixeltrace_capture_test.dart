@@ -108,34 +108,6 @@ void main() {
     expect(conn.calls, ['prepare', 'establish']);
   });
 
-  testWidgets('flipping the transport starts a new recording', (tester) async {
-    Widget build(PixeltraceTransport transport) => _testRoot(
-      service: PixeltraceServiceConfig(
-        projectKey: 'test-key',
-        transport: transport,
-      ),
-    );
-
-    await tester.pumpWidget(build(PixeltraceTransport.webrtc));
-    await tester.pumpAndSettle();
-    expect(conn.calls, ['prepare', 'establish']);
-
-    // The two paths are two different recordings, so the switch ends one and
-    // starts the other rather than swapping underneath a live session. That
-    // falls out of the config's value equality, which is why the transport
-    // belongs in it.
-    await tester.pumpWidget(build(PixeltraceTransport.webcodecs));
-    await tester.pumpAndSettle();
-    expect(conn.calls, [
-      'prepare',
-      'establish',
-      'dispose',
-      'prepare',
-      'establish',
-    ]);
-    expect(conn.live, isTrue);
-  });
-
   testWidgets('removing the widget from the tree ends the recording', (
     tester,
   ) async {

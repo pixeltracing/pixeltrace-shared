@@ -10,12 +10,9 @@ import 'package:web/web.dart' as web;
 import '../config.dart';
 import '../errors.dart';
 
-/// The upload path's half of the ingest API: acquire a socket, and finalize a
-/// session whose socket is gone.
-///
-/// The WebRTC handshake rpcs (`Prepare`, `Establish`, `StartRecording`,
-/// `Close`) have no counterpart here. `BeginUpload` plus the socket's first
-/// frame is the whole start of a recording.
+/// The ingest API: acquire an upload socket, and finalize a session whose
+/// socket is gone. `BeginUpload` plus the socket's first frame is the whole
+/// start of a recording.
 class SessionRpc {
   final PixeltraceServiceConfig config;
 
