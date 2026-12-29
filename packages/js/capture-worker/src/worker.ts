@@ -100,19 +100,26 @@ class Capture {
   }
 
   async start(): Promise<void> {
-    const config: VideoEncoderConfig = {
+    const base: VideoEncoderConfig = {
       codec: this.config.codec,
       width: this.config.width,
       height: this.config.height,
       bitrate: kBitrate,
       bitrateMode: "variable",
       framerate: Math.min(this.config.fps || kMaxFramerate, kMaxFramerate),
-      latencyMode: "realtime",
       avc: { format: "avc" },
     };
-    const { supported } = await VideoEncoder.isConfigSupported(config);
-    if (!supported) {
-      throw new Error(`encoder does not support ${JSON.stringify(config)}`);
+    // Realtime keeps the encoder from holding frames back, which matters when
+    // the next frame is a tick seconds away. Firefox cannot do it for H.264.
+    let config: VideoEncoderConfig | undefined;
+    for (const candidate of [{ ...base, latencyMode: "realtime" }, base]) {
+      if (await canEncode(candidate as VideoEncoderConfig)) {
+        config = candidate as VideoEncoderConfig;
+        break;
+      }
+    }
+    if (!config) {
+      throw new Error(`encoder cannot encode ${JSON.stringify(base)}`);
     }
     const encoder = new VideoEncoder({
       output: (chunk, metadata) => this.onChunk(chunk, metadata),
@@ -395,6 +402,47 @@ class Capture {
     this.dispose();
     post({ type: "failed", message });
   }
+}
+
+/**
+ * Whether the encoder really produces output for `config`, found by encoding
+ * one blank frame. `isConfigSupported` is not enough: Firefox answers true and
+ * accepts `configure` for settings it then refuses at the first encode.
+ */
+async function canEncode(config: VideoEncoderConfig): Promise<boolean> {
+  try {
+    if (!(await VideoEncoder.isConfigSupported(config)).supported) {
+      return false;
+    }
+  } catch {
+    return false;
+  }
+  let encoder: VideoEncoder | undefined;
+  const ok = await new Promise<boolean>((resolve) => {
+    try {
+      encoder = new VideoEncoder({
+        output: () => resolve(true),
+        error: () => resolve(false),
+      });
+      encoder.configure(config);
+      const canvas = new OffscreenCanvas(config.width, config.height);
+      canvas.getContext("2d")!.fillRect(0, 0, config.width, config.height);
+      const frame = new VideoFrame(canvas, { timestamp: 0 });
+      encoder.encode(frame, { keyFrame: true });
+      frame.close();
+      // Output arrives before a flush settles, so reaching here means none.
+      encoder.flush().then(
+        () => resolve(false),
+        () => resolve(false),
+      );
+    } catch {
+      resolve(false);
+    }
+  });
+  if (encoder && encoder.state !== "closed") {
+    encoder.close();
+  }
+  return ok;
 }
 
 let capture: Capture | undefined;

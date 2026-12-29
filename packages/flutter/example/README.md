@@ -19,3 +19,16 @@ To run against another deployment, or to start on the WebCodecs path, add:
 ```
 
 [`Pixeltrace`]: ../lib/pixeltrace_flutter.dart
+
+## Benchmark
+
+`lib/bench.dart` measures what recording costs the host app. It runs a scripted
+workload with no SDK, with WebRTC and with WebCodecs, a fresh page load per run,
+and ends with a button that downloads the timings as JSON.
+
+```sh
+flutter build web --release -t lib/bench.dart
+python3 -m http.server 8765 --directory build/web
+```
+
+Open `http://localhost:8765` in a headed browser on the machine under test.

@@ -4,6 +4,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:web/web.dart' as web;
 
 import '../errors.dart';
+import '../frame_pacer.dart';
 import 'canvas_compositor.dart';
 
 /// Composites and emits frames, driven by Flutter's frames and paced by
@@ -60,8 +61,11 @@ class FramePump {
   /// Handle of the animation-frame callback in flight, or null if none is.
   int? _rafHandle;
 
-  /// `performance.now()` of the last composite, for the frame-rate ceiling.
-  double _lastCompositeMs = double.negativeInfinity;
+  final _pacer = FramePacer();
+
+  /// Whether the next Flutter frame is one this pump asked for only to repaint
+  /// for a pending composite, and so must not itself ask for another.
+  bool _echoFrame = false;
 
   FramePump({
     required this.compositor,
@@ -70,9 +74,6 @@ class FramePump {
     required this.sink,
   });
 
-  /// Minimum gap between composites, in milliseconds.
-  double get _minGapMs => fps > 0 ? 1000 / fps : 0;
-
   /// Starts compositing. Idempotent.
   void start() {
     assert(!_disposed, 'start after dispose');
@@ -80,7 +81,7 @@ class FramePump {
       return;
     }
     _running = true;
-    _lastCompositeMs = double.negativeInfinity;
+    _pacer.reset();
 
     if (!_frameCallbackRegistered) {
       _frameCallbackRegistered = true;
@@ -100,6 +101,7 @@ class FramePump {
     }
     _running = false;
     _dirty = false;
+    _echoFrame = false;
     final handle = _rafHandle;
     if (handle != null) {
       web.window.cancelAnimationFrame(handle);
@@ -134,13 +136,32 @@ class FramePump {
     if (!_running) {
       return;
     }
+    if (_echoFrame) {
+      _echoFrame = false;
+      return;
+    }
     _dirty = true;
     _scheduleComposite();
   }
 
+  /// Asks for the animation frame the composite runs in, and makes sure
+  /// Flutter paints in that same animation frame.
+  ///
+  /// The composite reads the canvas one animation frame after Flutter painted
+  /// it. While Flutter keeps painting, that read finds pixels. After the last
+  /// frame of a burst, or a single isolated frame, nothing repaints, and
+  /// Firefox on macOS has by then discarded the drawing buffer: the read comes
+  /// back blank and the recording shows black until the screen next changes.
+  /// So when no Flutter frame is due, one is requested to repaint the unchanged
+  /// scene for the read.
   void _scheduleComposite() {
     if (_rafHandle != null) {
       return;
+    }
+    final scheduler = SchedulerBinding.instance;
+    if (!scheduler.hasScheduledFrame) {
+      _echoFrame = true;
+      scheduler.scheduleFrame();
     }
     _rafHandle = web.window.requestAnimationFrame(_onAnimationFrame.toJS);
   }
@@ -159,7 +180,7 @@ class FramePump {
     }
 
     final nowMs = web.window.performance.now();
-    if (nowMs - _lastCompositeMs < _minGapMs) {
+    if (!_pacer.take(nowMs, fps)) {
       // Over the frame-rate ceiling. Stay dirty and try again next animation
       // frame; no composite happens, which is the whole point of skipping.
       _scheduleComposite();
@@ -167,7 +188,6 @@ class FramePump {
     }
 
     _dirty = false;
-    _lastCompositeMs = nowMs;
 
     final web.VideoFrame? frame;
     try {
