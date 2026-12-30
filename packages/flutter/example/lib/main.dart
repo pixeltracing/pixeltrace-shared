@@ -65,8 +65,17 @@ class _CounterPageState extends State<CounterPage> {
           const Text('This screen is being streamed to Pixeltrace.'),
           const SizedBox(height: 16),
           Text('$_count', style: Theme.of(context).textTheme.displayMedium),
+          const SizedBox(height: 8),
+          const Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text('Card number: '),
+              PixeltraceMask(child: Text('4242 4242 4242 4242')),
+            ],
+          ),
           // Steady motion and scrolling, to see how each comes through in a
-          // recording or a live view.
+          // recording or a live view. The spinner and every third row's email
+          // are masked, to see that a mask keeps up with what it covers.
           SwitchListTile(
             title: const Text('Animate'),
             value: _animate,
@@ -75,7 +84,9 @@ class _CounterPageState extends State<CounterPage> {
           SizedBox(
             height: 48,
             child: _animate
-                ? const Center(child: CircularProgressIndicator())
+                ? const Center(
+                    child: PixeltraceMask(child: CircularProgressIndicator()),
+                  )
                 : null,
           ),
           const Divider(height: 1),
@@ -85,6 +96,11 @@ class _CounterPageState extends State<CounterPage> {
               itemBuilder: (context, index) => ListTile(
                 leading: CircleAvatar(child: Text('${index + 1}')),
                 title: Text('Row ${index + 1}'),
+                subtitle: index % 3 == 0
+                    ? PixeltraceMask(
+                        child: Text('user${index + 1}@example.com'),
+                      )
+                    : Text('user${index + 1}@example.com'),
               ),
             ),
           ),
