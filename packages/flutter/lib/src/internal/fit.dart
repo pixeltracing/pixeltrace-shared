@@ -69,3 +69,29 @@ FitRect letterboxFit({
     height: height.toDouble(),
   );
 }
+
+/// The whole encode pixels covered by a rectangle given in source pixels, once
+/// a [srcWidth] x [srcHeight] source has been drawn at [fit].
+///
+/// Edges round outward: a mask that stops short by a fraction of a pixel leaves
+/// a readable sliver, while one that overshoots costs nothing.
+FitRect coverInFit(
+  FitRect fit, {
+  required num srcWidth,
+  required num srcHeight,
+  required double left,
+  required double top,
+  required double right,
+  required double bottom,
+}) {
+  if (fit.isEmpty || srcWidth <= 0 || srcHeight <= 0) {
+    return FitRect.empty;
+  }
+  final scaleX = fit.width / srcWidth;
+  final scaleY = fit.height / srcHeight;
+  final l = (fit.left + left * scaleX).floorToDouble();
+  final t = (fit.top + top * scaleY).floorToDouble();
+  final r = (fit.left + right * scaleX).ceilToDouble();
+  final b = (fit.top + bottom * scaleY).ceilToDouble();
+  return FitRect(left: l, top: t, width: r - l, height: b - t);
+}

@@ -5,6 +5,7 @@ import 'package:web/web.dart' as web;
 
 import '../errors.dart';
 import '../frame_pacer.dart';
+import '../mask_registry.dart';
 import 'canvas_compositor.dart';
 
 /// Composites and emits frames, driven by Flutter's frames and paced by
@@ -63,6 +64,8 @@ class FramePump {
 
   final _pacer = FramePacer();
 
+  final _masks = MaskHistory();
+
   /// Whether the next Flutter frame is one this pump asked for only to repaint
   /// for a pending composite, and so must not itself ask for another.
   bool _echoFrame = false;
@@ -82,6 +85,9 @@ class FramePump {
     }
     _running = true;
     _pacer.reset();
+    // The first composite must not depend on a Flutter frame arriving before
+    // it to learn where the masks are.
+    _masks.snapshot();
 
     if (!_frameCallbackRegistered) {
       _frameCallbackRegistered = true;
@@ -124,18 +130,13 @@ class FramePump {
   /// This runs on every Flutter frame for the life of the binding, so it stays
   /// as short as it looks.
   ///
-  /// The redaction rectangles for the frame Flutter has just rasterized get
-  /// snapshotted from here, in a post-frame callback. That splits the pixels
-  /// and the rectangles across two callbacks, which is safe only as long as
-  /// the composite checks that its snapshot is no older than the newest
-  /// rasterized frame: on WebKit the post-frame callback lands *after* the
-  /// painting animation frame, so an animation frame can arrive holding fresh
-  /// pixels and stale rectangles, and that is a leak rather than a stale
-  /// overlay.
+  /// Persistent callbacks run in registration order and the renderer's is
+  /// registered first, so layout and paint for this frame are done by now.
   void _onFlutterFrame(Duration _) {
     if (!_running) {
       return;
     }
+    _masks.snapshot();
     if (_echoFrame) {
       _echoFrame = false;
       return;
@@ -191,7 +192,10 @@ class FramePump {
 
     final web.VideoFrame? frame;
     try {
-      frame = compositor.composite((nowMs * 1000).round());
+      frame = compositor.composite(
+        (nowMs * 1000).round(),
+        masks: _masks.recent(),
+      );
     } catch (e, s) {
       // A composite that throws must not take the pump down with it: the next
       // Flutter frame gets another attempt.

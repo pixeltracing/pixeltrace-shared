@@ -13,3 +13,5 @@ export 'src/internal/errors.dart'
         NullErrorSink,
         PixeltraceServiceException,
         PixeltraceCaptureException;
+
+export 'src/widgets/pixeltrace_mask.dart' show PixeltraceMask;

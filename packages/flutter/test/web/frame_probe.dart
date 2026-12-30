@@ -18,9 +18,11 @@ typedef Rgba = (int r, int g, int b, int a);
 /// catches it.
 Future<Uint8List> readRgba(web.VideoFrame frame) async {
   final options = web.VideoFrameCopyToOptions(format: 'RGBA');
-  final buffer = Uint8List(frame.allocationSize(options));
-  await frame.copyTo(buffer.toJS, options).toDart;
-  return buffer;
+  // Allocated by JS, because dart2wasm passes a Dart list to JS as a copy and
+  // the pixels would land in that copy.
+  final buffer = JSUint8Array.withLength(frame.allocationSize(options));
+  await frame.copyTo(buffer, options).toDart;
+  return buffer.toDart;
 }
 
 /// Reads the pixel at ([x], [y]) out of an RGBA buffer [width] pixels wide.

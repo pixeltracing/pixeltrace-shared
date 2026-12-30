@@ -2,6 +2,7 @@
 library;
 
 import 'dart:js_interop';
+import 'dart:ui' show Rect;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pixeltrace_flutter/src/internal/web/canvas_compositor.dart';
@@ -97,5 +98,42 @@ void main() {
   test('there is nothing to composite from a zero-sized source', () {
     compositor.source = _filledCanvas(0, 0);
     expect(compositor.composite(1000), isNull);
+  });
+
+  test('a mask is blacked out and its surroundings are not', () async {
+    compositor.source = _filledCanvas(_kEncodeWidth, _kEncodeHeight);
+
+    final frame = compositor.composite(
+      1000,
+      masks: [const Rect.fromLTWH(100, 50, 60, 40)],
+    )!;
+    addTearDown(() => frame.close());
+    final rgba = await readRgba(frame);
+
+    Rgba at(int x, int y) => pixelAt(rgba, _kEncodeWidth, x, y);
+    for (final (x, y) in [(100, 50), (130, 70), (159, 89)]) {
+      final p = at(x, y);
+      expect((p.$1, p.$2, p.$3), (0, 0, 0), reason: 'unmasked at $x,$y: $p');
+    }
+    for (final (x, y) in [(97, 70), (162, 70), (130, 47), (130, 92)]) {
+      expect(at(x, y).$1, greaterThan(0), reason: 'over-masked at $x,$y');
+    }
+  });
+
+  test('a mask lands on its content when the source is letterboxed', () async {
+    // 1:1 into 16:9 -> content spans x 70..250 at scale 1.
+    compositor.source = _filledCanvas(_kEncodeHeight, _kEncodeHeight);
+
+    final frame = compositor.composite(
+      1000,
+      masks: [const Rect.fromLTWH(0, 0, 40, 40)],
+    )!;
+    addTearDown(() => frame.close());
+    final rgba = await readRgba(frame);
+
+    final masked = pixelAt(rgba, _kEncodeWidth, 90, 20);
+    expect((masked.$1, masked.$2, masked.$3), (0, 0, 0), reason: '$masked');
+    final clear = pixelAt(rgba, _kEncodeWidth, 130, 20);
+    expect(clear.$1, greaterThan(0), reason: '$clear');
   });
 }

@@ -1,4 +1,5 @@
 import 'dart:js_interop';
+import 'dart:ui' show Rect;
 
 import 'package:web/web.dart' as web;
 
@@ -54,9 +55,13 @@ class CanvasCompositor {
   /// nothing to draw.
   ///
   /// [timestampMicros] is the frame's presentation timestamp, in microseconds.
+  /// [masks] are blacked out of the frame, and are given in pixels of [source].
   ///
   /// The caller owns the returned frame and must transfer or close it.
-  web.VideoFrame? composite(int timestampMicros) {
+  web.VideoFrame? composite(
+    int timestampMicros, {
+    Iterable<Rect> masks = const [],
+  }) {
     assert(!_disposed, 'composite after dispose');
     final canvas = source;
     if (canvas == null) {
@@ -75,15 +80,23 @@ class CanvasCompositor {
 
     // Repaint the letterbox bars every frame. The source can shrink between
     // composites, and leaving the previous frame's pixels showing through the
-    // margin would be both wrong and, once redaction exists, a leak.
+    // margin would be both wrong and a way around the masks.
     _ctx.fillStyle = 'black'.toJS;
     _ctx.fillRect(0, 0, width, height);
     _ctx.drawImage(canvas, fit.left, fit.top, fit.width, fit.height);
 
-    // The redaction fill goes here, between the draw and the frame
-    // construction, and takes the rectangle snapshot the pump captured in the
-    // post-frame callback for this same rasterized frame. See FramePump for
-    // why the two have to be checked against each other.
+    for (final mask in masks) {
+      final cover = coverInFit(
+        fit,
+        srcWidth: canvas.width,
+        srcHeight: canvas.height,
+        left: mask.left,
+        top: mask.top,
+        right: mask.right,
+        bottom: mask.bottom,
+      );
+      _ctx.fillRect(cover.left, cover.top, cover.width, cover.height);
+    }
 
     return web.VideoFrame(
       _canvas,

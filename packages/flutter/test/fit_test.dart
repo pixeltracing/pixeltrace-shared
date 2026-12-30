@@ -109,4 +109,60 @@ void main() {
       }
     });
   });
+
+  group('coverInFit', () {
+    test('scales a source rectangle and offsets it past the letterbox bar', () {
+      // 360x360 into 1280x720 -> scale 2, bars of 280 either side.
+      final fit = letterboxFit(
+        srcWidth: 360,
+        srcHeight: 360,
+        dstWidth: 1280,
+        dstHeight: 720,
+      );
+      final cover = coverInFit(
+        fit,
+        srcWidth: 360,
+        srcHeight: 360,
+        left: 10,
+        top: 20,
+        right: 110,
+        bottom: 60,
+      );
+      expect(cover, const FitRect(left: 300, top: 40, width: 200, height: 80));
+    });
+
+    test('rounds every edge outward', () {
+      // 1920x1080 into 1280x720 -> scale 2/3.
+      final fit = letterboxFit(
+        srcWidth: 1920,
+        srcHeight: 1080,
+        dstWidth: 1280,
+        dstHeight: 720,
+      );
+      final cover = coverInFit(
+        fit,
+        srcWidth: 1920,
+        srcHeight: 1080,
+        left: 10,
+        top: 10,
+        right: 20,
+        bottom: 20,
+      );
+      // 6.67..13.33 on both axes.
+      expect(cover, const FitRect(left: 6, top: 6, width: 8, height: 8));
+    });
+
+    test('covers nothing when there is no fit', () {
+      final cover = coverInFit(
+        FitRect.empty,
+        srcWidth: 100,
+        srcHeight: 100,
+        left: 0,
+        top: 0,
+        right: 10,
+        bottom: 10,
+      );
+      expect(cover, FitRect.empty);
+    });
+  });
 }
