@@ -1,16 +1,38 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pixeltrace_flutter/pixeltrace_flutter.dart';
 import 'package:pixeltrace_flutter/src/internal/mask_registry.dart';
 
-List<Rect> _collect() {
-  final rects = <Rect>[];
-  MaskRegistry.instance.collect(rects);
-  return rects;
+List<MaskOutline> _collect() {
+  final outlines = <MaskOutline>[];
+  MaskRegistry.instance.collect(outlines);
+  return outlines;
 }
 
-Widget _at(double left, double top, {Widget Function(Widget)? wrap}) {
-  const mask = PixeltraceMask(child: SizedBox(width: 100, height: 40));
+const _kBox = Rect.fromLTWH(0, 0, 100, 40);
+
+/// The outline of an unrotated 100 x 40 rectangular mask whose top left is at
+/// [left], [top] in physical pixels.
+MaskOutline _boxAt(double left, double top, {double ratio = 1}) => MaskOutline(
+  RRect.fromRectAndRadius(_kBox, Radius.zero),
+  a: ratio,
+  d: ratio,
+  e: left,
+  f: top,
+);
+
+Widget _at(
+  double left,
+  double top, {
+  Widget Function(Widget)? wrap,
+  PixeltraceMaskShape shape = const PixeltraceRectangleMaskShape(),
+}) {
+  final mask = PixeltraceMask(
+    shape: shape,
+    child: const SizedBox(width: 100, height: 40),
+  );
   return Directionality(
     textDirection: TextDirection.ltr,
     child: Stack(
@@ -22,15 +44,13 @@ Widget _at(double left, double top, {Widget Function(Widget)? wrap}) {
 }
 
 void main() {
-  testWidgets('a mask reports its rectangle in physical pixels', (
-    tester,
-  ) async {
+  testWidgets('a mask reports its place in physical pixels', (tester) async {
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(_at(10, 20));
 
-    expect(_collect(), [const Rect.fromLTWH(20, 40, 200, 80)]);
+    expect(_collect(), [_boxAt(20, 40, ratio: 2)]);
   });
 
   testWidgets('a mask follows a transform applied above it', (tester) async {
@@ -46,7 +66,119 @@ void main() {
       ),
     );
 
-    expect(_collect(), [const Rect.fromLTWH(15, 27, 100, 40)]);
+    expect(_collect(), [_boxAt(15, 27)]);
+  });
+
+  testWidgets('a rounded mask reports its radii', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      _at(
+        10,
+        20,
+        shape: const PixeltraceRoundedMaskShape(
+          BorderRadius.all(Radius.circular(8)),
+        ),
+      ),
+    );
+
+    expect(
+      _collect().single.shape,
+      RRect.fromRectAndRadius(_kBox, const Radius.circular(8)),
+    );
+  });
+
+  testWidgets('radii too large for the box are scaled down to fit', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _at(
+        10,
+        20,
+        shape: const PixeltraceRoundedMaskShape(
+          BorderRadius.all(Radius.circular(999)),
+        ),
+      ),
+    );
+
+    expect(
+      _collect().single.shape,
+      RRect.fromRectAndRadius(_kBox, const Radius.circular(20)),
+    );
+  });
+
+  testWidgets('a stadium rounds by half the shorter side', (tester) async {
+    await tester.pumpWidget(
+      _at(10, 20, shape: const PixeltraceStadiumMaskShape()),
+    );
+
+    expect(
+      _collect().single.shape,
+      RRect.fromRectAndRadius(_kBox, const Radius.circular(20)),
+    );
+  });
+
+  testWidgets('a mask picks up a changed shape', (tester) async {
+    await tester.pumpWidget(_at(10, 20));
+    await tester.pumpWidget(
+      _at(10, 20, shape: const PixeltraceStadiumMaskShape()),
+    );
+
+    expect(_collect().single.shape.tlRadius, const Radius.circular(20));
+  });
+
+  testWidgets('a rotated mask reports the rotation, not a bounding box', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      _at(
+        10,
+        20,
+        wrap: (mask) => Transform.rotate(
+          angle: math.pi / 2,
+          alignment: Alignment.topLeft,
+          child: mask,
+        ),
+      ),
+    );
+
+    final outline = _collect().single;
+    expect(outline.shape.outerRect, _kBox);
+    expect(outline.a, moreOrLessEquals(0));
+    expect(outline.b, moreOrLessEquals(1));
+    expect(outline.c, moreOrLessEquals(-1));
+    expect(outline.d, moreOrLessEquals(0));
+    expect(outline.e, moreOrLessEquals(10));
+    expect(outline.f, moreOrLessEquals(20));
+  });
+
+  testWidgets('a mask under perspective reports its bounding box as a '
+      'rectangle', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final transform = Matrix4.identity()
+      ..setEntry(3, 2, 0.001)
+      ..rotateY(0.5);
+    await tester.pumpWidget(
+      _at(
+        10,
+        20,
+        shape: const PixeltraceStadiumMaskShape(),
+        wrap: (mask) => Transform(transform: transform, child: mask),
+      ),
+    );
+
+    final outline = _collect().single;
+    expect(outline.shape.isRect, isTrue);
+    expect((outline.a, outline.b, outline.c, outline.d), (1, 0, 0, 1));
+    expect(outline.shape.left, moreOrLessEquals(10));
+    expect(outline.shape.top, lessThanOrEqualTo(20));
+    expect(outline.shape.bottom, greaterThanOrEqualTo(60));
   });
 
   testWidgets('a mask that is removed stops reporting', (tester) async {
@@ -128,8 +260,8 @@ void main() {
   });
 
   group('history', () {
-    const before = Rect.fromLTWH(10, 20, 100, 40);
-    const after = Rect.fromLTWH(300, 20, 100, 40);
+    final before = _boxAt(10, 20);
+    final after = _boxAt(300, 20);
 
     Future<MaskHistory> moved(
       WidgetTester tester, {

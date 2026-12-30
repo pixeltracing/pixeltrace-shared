@@ -1,8 +1,10 @@
 import 'dart:collection';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 
 import 'config.dart';
+import 'mask_shape.dart';
 
 /// The masks currently in the render tree.
 class MaskRegistry {
@@ -14,16 +16,56 @@ class MaskRegistry {
 
   void remove(RenderPixeltraceMask mask) => _masks.remove(mask);
 
-  /// Appends to [into] the rectangle of every mask that is on screen, in
-  /// physical pixels of its view.
-  void collect(List<Rect> into) {
+  /// Appends to [into] the outline of every mask that is on screen.
+  void collect(List<MaskOutline> into) {
     for (final mask in _masks) {
-      final rect = mask.paintedRect;
-      if (rect != null) {
-        into.add(rect);
+      final outline = mask.paintedOutline;
+      if (outline != null) {
+        into.add(outline);
       }
     }
   }
+}
+
+/// Where one mask is: its outline in its own coordinates, and the affine
+/// transform taking those to physical pixels of its view. The six numbers are
+/// named and ordered as a canvas 2D transform's are, so (x, y) lands at
+/// (a*x + c*y + e, b*x + d*y + f).
+@immutable
+class MaskOutline {
+  final RRect shape;
+  final double a, b, c, d, e, f;
+
+  const MaskOutline(
+    this.shape, {
+    this.a = 1,
+    this.b = 0,
+    this.c = 0,
+    this.d = 1,
+    this.e = 0,
+    this.f = 0,
+  });
+
+  /// A plain rectangle already in physical pixels.
+  MaskOutline.rect(Rect rect)
+    : this(RRect.fromRectAndRadius(rect, Radius.zero));
+
+  @override
+  bool operator ==(Object other) =>
+      other is MaskOutline &&
+      shape == other.shape &&
+      a == other.a &&
+      b == other.b &&
+      c == other.c &&
+      d == other.d &&
+      e == other.e &&
+      f == other.f;
+
+  @override
+  int get hashCode => Object.hash(shape, a, b, c, d, e, f);
+
+  @override
+  String toString() => 'MaskOutline($shape, $a, $b, $c, $d, $e, $f)';
 }
 
 /// Where the masks have been recently.
@@ -37,7 +79,7 @@ class MaskHistory {
   /// How far back [recent] reaches.
   Duration window;
 
-  final _frames = Queue<({double atMs, List<Rect> rects})>();
+  final _frames = Queue<({double atMs, List<MaskOutline> outlines})>();
 
   MaskHistory({MaskRegistry? registry, this.window = kDefaultMaskTrail})
     : _registry = registry ?? MaskRegistry.instance;
@@ -46,16 +88,15 @@ class MaskHistory {
   /// paint.
   void snapshot(double nowMs) {
     _prune(nowMs);
-    final rects = <Rect>[];
-    _registry.collect(rects);
-    _frames.add((atMs: nowMs, rects: rects));
+    final outlines = <MaskOutline>[];
+    _registry.collect(outlines);
+    _frames.add((atMs: nowMs, outlines: outlines));
   }
 
-  /// Every distinct rectangle a mask occupied within the window before
-  /// [nowMs].
-  Set<Rect> recent(double nowMs) {
+  /// Every distinct outline a mask had within the window before [nowMs].
+  Set<MaskOutline> recent(double nowMs) {
     _prune(nowMs);
-    return {for (final frame in _frames) ...frame.rects};
+    return {for (final frame in _frames) ...frame.outlines};
   }
 
   void _prune(double nowMs) {
@@ -71,9 +112,16 @@ class MaskHistory {
 class RenderPixeltraceMask extends RenderProxyBox {
   final MaskRegistry _registry;
 
-  RenderPixeltraceMask({MaskRegistry? registry, RenderBox? child})
-    : _registry = registry ?? MaskRegistry.instance,
-      super(child);
+  // Setting this schedules nothing: it is only read when the masks are
+  // collected after a frame, and the rebuild that changes it is a frame.
+  PixeltraceMaskShape shape;
+
+  RenderPixeltraceMask({
+    MaskRegistry? registry,
+    this.shape = const PixeltraceRectangleMaskShape(),
+    RenderBox? child,
+  }) : _registry = registry ?? MaskRegistry.instance,
+       super(child);
 
   @override
   bool get alwaysNeedsCompositing => true;
@@ -99,9 +147,8 @@ class RenderPixeltraceMask extends RenderProxyBox {
     context.pushLayer(layer ??= ContainerLayer(), super.paint, offset);
   }
 
-  /// This mask's bounding box in physical pixels of its view, or null if it
-  /// was not painted in the latest frame.
-  Rect? get paintedRect {
+  /// Where this mask is, or null if it was not painted in the latest frame.
+  MaskOutline? get paintedOutline {
     final layer = this.layer;
     final root = owner?.rootNode;
     if (layer == null || !layer.attached || root is! RenderView) {
@@ -110,16 +157,30 @@ class RenderPixeltraceMask extends RenderProxyBox {
     if (size.isEmpty) {
       return null;
     }
-    final logical = MatrixUtils.transformRect(
-      getTransformTo(null),
-      Offset.zero & size,
-    );
+    final transform = getTransformTo(null);
     final ratio = root.configuration.devicePixelRatio;
-    return Rect.fromLTRB(
-      logical.left * ratio,
-      logical.top * ratio,
-      logical.right * ratio,
-      logical.bottom * ratio,
+    final m = transform.storage;
+    // Perspective is not affine, so the shape cannot be carried through it.
+    // The bounding box of the projected child covers it instead.
+    if (m[3] != 0 || m[7] != 0 || m[15] != 1) {
+      final logical = MatrixUtils.transformRect(transform, Offset.zero & size);
+      return MaskOutline.rect(
+        Rect.fromLTRB(
+          logical.left * ratio,
+          logical.top * ratio,
+          logical.right * ratio,
+          logical.bottom * ratio,
+        ),
+      );
+    }
+    return MaskOutline(
+      maskShapeOutline(shape, size),
+      a: m[0] * ratio,
+      b: m[1] * ratio,
+      c: m[4] * ratio,
+      d: m[5] * ratio,
+      e: m[12] * ratio,
+      f: m[13] * ratio,
     );
   }
 }

@@ -2,9 +2,10 @@
 library;
 
 import 'dart:js_interop';
-import 'dart:ui' show Rect;
+import 'dart:ui' show RRect, Radius, Rect;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pixeltrace_flutter/src/internal/mask_registry.dart';
 import 'package:pixeltrace_flutter/src/internal/web/canvas_compositor.dart';
 import 'package:web/web.dart' as web;
 
@@ -105,7 +106,7 @@ void main() {
 
     final frame = compositor.composite(
       1000,
-      masks: [const Rect.fromLTWH(100, 50, 60, 40)],
+      masks: [MaskOutline.rect(const Rect.fromLTWH(100, 50, 60, 40))],
     )!;
     addTearDown(() => frame.close());
     final rgba = await readRgba(frame);
@@ -126,7 +127,7 @@ void main() {
 
     final frame = compositor.composite(
       1000,
-      masks: [const Rect.fromLTWH(0, 0, 40, 40)],
+      masks: [MaskOutline.rect(const Rect.fromLTWH(0, 0, 40, 40))],
     )!;
     addTearDown(() => frame.close());
     final rgba = await readRgba(frame);
@@ -135,5 +136,109 @@ void main() {
     expect((masked.$1, masked.$2, masked.$3), (0, 0, 0), reason: '$masked');
     final clear = pixelAt(rgba, _kEncodeWidth, 130, 20);
     expect(clear.$1, greaterThan(0), reason: '$clear');
+  });
+
+  bool isBlack(Rgba p) => (p.$1, p.$2, p.$3) == (0, 0, 0);
+
+  test('a rounded mask leaves its corners showing', () async {
+    compositor.source = _filledCanvas(_kEncodeWidth, _kEncodeHeight);
+
+    // A 60 x 40 pill placed at 100,50.
+    final frame = compositor.composite(
+      1000,
+      masks: [
+        MaskOutline(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTWH(0, 0, 60, 40),
+            const Radius.circular(20),
+          ),
+          e: 100,
+          f: 50,
+        ),
+      ],
+    )!;
+    addTearDown(() => frame.close());
+    final rgba = await readRgba(frame);
+
+    Rgba at(int x, int y) => pixelAt(rgba, _kEncodeWidth, x, y);
+    for (final (x, y) in [
+      (130, 70),
+      (102, 70),
+      (157, 70),
+      (130, 51),
+      (130, 88),
+    ]) {
+      expect(isBlack(at(x, y)), isTrue, reason: 'unmasked at $x,$y');
+    }
+    for (final (x, y) in [(101, 51), (158, 51), (101, 88), (158, 88)]) {
+      expect(at(x, y).$1, greaterThan(0), reason: 'corner masked at $x,$y');
+    }
+  });
+
+  test('a scaled mask scales its radii with it', () async {
+    compositor.source = _filledCanvas(_kEncodeWidth, _kEncodeHeight);
+
+    // The same pill as above, described at half size and scaled by two.
+    final frame = compositor.composite(
+      1000,
+      masks: [
+        MaskOutline(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTWH(0, 0, 30, 20),
+            const Radius.circular(10),
+          ),
+          a: 2,
+          d: 2,
+          e: 100,
+          f: 50,
+        ),
+      ],
+    )!;
+    addTearDown(() => frame.close());
+    final rgba = await readRgba(frame);
+
+    Rgba at(int x, int y) => pixelAt(rgba, _kEncodeWidth, x, y);
+    expect(isBlack(at(102, 70)), isTrue);
+    expect(isBlack(at(157, 70)), isTrue);
+    expect(at(101, 51).$1, greaterThan(0), reason: 'corner masked');
+    expect(at(158, 88).$1, greaterThan(0), reason: 'corner masked');
+  });
+
+  test('a rotated mask covers the rotated box, not its bounding box', () async {
+    compositor.source = _filledCanvas(_kEncodeWidth, _kEncodeHeight);
+
+    // An 80 x 20 box turned 45 degrees about its top left corner at 160,40.
+    // It runs down and to the right, and its bounding box is 140..220 by
+    // 40..110.
+    const s = 0.7071067811865476;
+    final frame = compositor.composite(
+      1000,
+      masks: [
+        MaskOutline(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTWH(0, 0, 80, 20),
+            Radius.zero,
+          ),
+          a: s,
+          b: s,
+          c: -s,
+          d: s,
+          e: 160,
+          f: 40,
+        ),
+      ],
+    )!;
+    addTearDown(() => frame.close());
+    final rgba = await readRgba(frame);
+
+    Rgba at(int x, int y) => pixelAt(rgba, _kEncodeWidth, x, y);
+    // Along the box's centre line, local (10..70, 10).
+    for (final (x, y) in [(160, 54), (181, 75), (202, 96)]) {
+      expect(isBlack(at(x, y)), isTrue, reason: 'unmasked at $x,$y');
+    }
+    // Inside the bounding box but off the box itself.
+    for (final (x, y) in [(215, 45), (145, 105)]) {
+      expect(at(x, y).$1, greaterThan(0), reason: 'over-masked at $x,$y');
+    }
   });
 }

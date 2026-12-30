@@ -14,4 +14,11 @@ export 'src/internal/errors.dart'
         PixeltraceServiceException,
         PixeltraceCaptureException;
 
+export 'src/internal/mask_shape.dart'
+    show
+        PixeltraceMaskShape,
+        PixeltraceRectangleMaskShape,
+        PixeltraceRoundedMaskShape,
+        PixeltraceStadiumMaskShape;
+
 export 'src/widgets/pixeltrace_mask.dart' show PixeltraceMask;

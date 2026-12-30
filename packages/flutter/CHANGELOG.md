@@ -2,6 +2,9 @@
 
 - Add `PixeltraceCaptureConfig.maskConfig`.
 - A moving mask now trails by time, not by a number of frames.
+- Add `PixeltraceMask.shape`, to mask a rounded rectangle or a pill instead of
+  the child's whole box.
+- A rotated or skewed mask now covers the child itself, not its bounding box.
 
 ## 0.0.5
 

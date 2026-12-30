@@ -1,10 +1,11 @@
 import 'dart:js_interop';
-import 'dart:ui' show Rect;
+import 'dart:ui' show RRect;
 
 import 'package:web/web.dart' as web;
 
 import '../errors.dart';
 import '../fit.dart';
+import '../mask_registry.dart';
 
 /// Draws whatever canvas it is pointed at onto a fixed-size surface, and hands
 /// back the result as a [web.VideoFrame] for the encoder.
@@ -55,12 +56,12 @@ class CanvasCompositor {
   /// nothing to draw.
   ///
   /// [timestampMicros] is the frame's presentation timestamp, in microseconds.
-  /// [masks] are blacked out of the frame, and are given in pixels of [source].
+  /// [masks] are blacked out of the frame.
   ///
   /// The caller owns the returned frame and must transfer or close it.
   web.VideoFrame? composite(
     int timestampMicros, {
-    Iterable<Rect> masks = const [],
+    Iterable<MaskOutline> masks = const [],
   }) {
     assert(!_disposed, 'composite after dispose');
     final canvas = source;
@@ -86,16 +87,7 @@ class CanvasCompositor {
     _ctx.drawImage(canvas, fit.left, fit.top, fit.width, fit.height);
 
     for (final mask in masks) {
-      final cover = coverInFit(
-        fit,
-        srcWidth: canvas.width,
-        srcHeight: canvas.height,
-        left: mask.left,
-        top: mask.top,
-        right: mask.right,
-        bottom: mask.bottom,
-      );
-      _ctx.fillRect(cover.left, cover.top, cover.width, cover.height);
+      _fillMask(mask, fit, canvas.width, canvas.height);
     }
 
     return web.VideoFrame(
@@ -103,6 +95,71 @@ class CanvasCompositor {
       web.VideoFrameInit(timestamp: timestampMicros, alpha: 'discard'),
     );
   }
+
+  // Each mask is filled on its own. Collected into one path, a mirrored mask
+  // winds the other way and would cancel wherever it overlapped another.
+  void _fillMask(MaskOutline mask, FitRect fit, int srcWidth, int srcHeight) {
+    final scaleX = fit.width / srcWidth;
+    final scaleY = fit.height / srcHeight;
+    final shape = mask.shape;
+
+    if (mask.b == 0 && mask.c == 0 && mask.a > 0 && mask.d > 0) {
+      final cover = coverInFit(
+        fit,
+        srcWidth: srcWidth,
+        srcHeight: srcHeight,
+        left: mask.a * shape.left + mask.e,
+        top: mask.d * shape.top + mask.f,
+        right: mask.a * shape.right + mask.e,
+        bottom: mask.d * shape.bottom + mask.f,
+      );
+      if (shape.isRect) {
+        _ctx.fillRect(cover.left, cover.top, cover.width, cover.height);
+        return;
+      }
+      _ctx.beginPath();
+      _ctx.roundRect(
+        cover.left,
+        cover.top,
+        cover.width,
+        cover.height,
+        _radii(shape, mask.a * scaleX, mask.d * scaleY),
+      );
+      _ctx.fill();
+      return;
+    }
+
+    // Rotated, skewed or mirrored: its edges fall where they fall, with no
+    // rounding out to whole pixels.
+    _ctx.setTransform(
+      (mask.a * scaleX).toJS,
+      mask.b * scaleY,
+      mask.c * scaleX,
+      mask.d * scaleY,
+      mask.e * scaleX + fit.left,
+      mask.f * scaleY + fit.top,
+    );
+    _ctx.beginPath();
+    _ctx.roundRect(
+      shape.left,
+      shape.top,
+      shape.width,
+      shape.height,
+      _radii(shape, 1, 1),
+    );
+    _ctx.resetTransform();
+    _ctx.fill();
+  }
+
+  static JSAny _radii(RRect shape, double scaleX, double scaleY) => [
+    for (final r in [
+      shape.tlRadius,
+      shape.trRadius,
+      shape.brRadius,
+      shape.blRadius,
+    ])
+      web.DOMPointInit(x: r.x * scaleX, y: r.y * scaleY),
+  ].toJS;
 
   void dispose() {
     if (_disposed) {
