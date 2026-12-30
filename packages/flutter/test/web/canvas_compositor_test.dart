@@ -2,9 +2,10 @@
 library;
 
 import 'dart:js_interop';
-import 'dart:ui' show RRect, Radius, Rect;
+import 'dart:ui' show Color, RRect, Radius, Rect;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pixeltrace_flutter/src/internal/config.dart';
 import 'package:pixeltrace_flutter/src/internal/mask_registry.dart';
 import 'package:pixeltrace_flutter/src/internal/web/canvas_compositor.dart';
 import 'package:web/web.dart' as web;
@@ -25,6 +26,18 @@ web.HTMLCanvasElement _filledCanvas(int width, int height) {
   ctx.fillRect(0, 0, width, height);
   return canvas;
 }
+
+bool _isColor(Rgba p, Color color) {
+  final argb = color.toARGB32();
+  return (p.$1 - ((argb >> 16) & 0xFF)).abs() <= 2 &&
+      (p.$2 - ((argb >> 8) & 0xFF)).abs() <= 2 &&
+      (p.$3 - (argb & 0xFF)).abs() <= 2;
+}
+
+bool isMasked(Rgba p) => _isColor(p, kDefaultMaskColor);
+
+/// Whether [p] is the magenta of [_filledCanvas].
+bool isContent(Rgba p) => p.$1 > 200 && p.$3 > 200;
 
 void main() {
   late CanvasCompositor compositor;
@@ -101,7 +114,7 @@ void main() {
     expect(compositor.composite(1000), isNull);
   });
 
-  test('a mask is blacked out and its surroundings are not', () async {
+  test('a mask is covered and its surroundings are not', () async {
     compositor.source = _filledCanvas(_kEncodeWidth, _kEncodeHeight);
 
     final frame = compositor.composite(
@@ -114,10 +127,10 @@ void main() {
     Rgba at(int x, int y) => pixelAt(rgba, _kEncodeWidth, x, y);
     for (final (x, y) in [(100, 50), (130, 70), (159, 89)]) {
       final p = at(x, y);
-      expect((p.$1, p.$2, p.$3), (0, 0, 0), reason: 'unmasked at $x,$y: $p');
+      expect(isMasked(p), isTrue, reason: 'unmasked at $x,$y: $p');
     }
     for (final (x, y) in [(97, 70), (162, 70), (130, 47), (130, 92)]) {
-      expect(at(x, y).$1, greaterThan(0), reason: 'over-masked at $x,$y');
+      expect(isContent(at(x, y)), isTrue, reason: 'over-masked at $x,$y');
     }
   });
 
@@ -133,12 +146,10 @@ void main() {
     final rgba = await readRgba(frame);
 
     final masked = pixelAt(rgba, _kEncodeWidth, 90, 20);
-    expect((masked.$1, masked.$2, masked.$3), (0, 0, 0), reason: '$masked');
+    expect(isMasked(masked), isTrue, reason: '$masked');
     final clear = pixelAt(rgba, _kEncodeWidth, 130, 20);
-    expect(clear.$1, greaterThan(0), reason: '$clear');
+    expect(isContent(clear), isTrue, reason: '$clear');
   });
-
-  bool isBlack(Rgba p) => (p.$1, p.$2, p.$3) == (0, 0, 0);
 
   test('a rounded mask leaves its corners showing', () async {
     compositor.source = _filledCanvas(_kEncodeWidth, _kEncodeHeight);
@@ -168,10 +179,10 @@ void main() {
       (130, 51),
       (130, 88),
     ]) {
-      expect(isBlack(at(x, y)), isTrue, reason: 'unmasked at $x,$y');
+      expect(isMasked(at(x, y)), isTrue, reason: 'unmasked at $x,$y');
     }
     for (final (x, y) in [(101, 51), (158, 51), (101, 88), (158, 88)]) {
-      expect(at(x, y).$1, greaterThan(0), reason: 'corner masked at $x,$y');
+      expect(isContent(at(x, y)), isTrue, reason: 'corner masked at $x,$y');
     }
   });
 
@@ -198,10 +209,10 @@ void main() {
     final rgba = await readRgba(frame);
 
     Rgba at(int x, int y) => pixelAt(rgba, _kEncodeWidth, x, y);
-    expect(isBlack(at(102, 70)), isTrue);
-    expect(isBlack(at(157, 70)), isTrue);
-    expect(at(101, 51).$1, greaterThan(0), reason: 'corner masked');
-    expect(at(158, 88).$1, greaterThan(0), reason: 'corner masked');
+    expect(isMasked(at(102, 70)), isTrue);
+    expect(isMasked(at(157, 70)), isTrue);
+    expect(isContent(at(101, 51)), isTrue, reason: 'corner masked');
+    expect(isContent(at(158, 88)), isTrue, reason: 'corner masked');
   });
 
   test('a rotated mask covers the rotated box, not its bounding box', () async {
@@ -234,11 +245,34 @@ void main() {
     Rgba at(int x, int y) => pixelAt(rgba, _kEncodeWidth, x, y);
     // Along the box's centre line, local (10..70, 10).
     for (final (x, y) in [(160, 54), (181, 75), (202, 96)]) {
-      expect(isBlack(at(x, y)), isTrue, reason: 'unmasked at $x,$y');
+      expect(isMasked(at(x, y)), isTrue, reason: 'unmasked at $x,$y');
     }
     // Inside the bounding box but off the box itself.
     for (final (x, y) in [(215, 45), (145, 105)]) {
-      expect(at(x, y).$1, greaterThan(0), reason: 'over-masked at $x,$y');
+      expect(isContent(at(x, y)), isTrue, reason: 'over-masked at $x,$y');
     }
   });
+
+  test(
+    'a mask is filled with its own colour, solid whatever its opacity',
+    () async {
+      compositor.source = _filledCanvas(_kEncodeWidth, _kEncodeHeight);
+
+      const color = Color(0x2000C040);
+      final frame = compositor.composite(
+        1000,
+        masks: [
+          MaskOutline.rect(const Rect.fromLTWH(100, 50, 60, 40), color: color),
+          MaskOutline.rect(const Rect.fromLTWH(200, 50, 60, 40)),
+        ],
+      )!;
+      addTearDown(() => frame.close());
+      final rgba = await readRgba(frame);
+
+      final own = pixelAt(rgba, _kEncodeWidth, 130, 70);
+      expect(_isColor(own, const Color(0xFF00C040)), isTrue, reason: '$own');
+      final other = pixelAt(rgba, _kEncodeWidth, 230, 70);
+      expect(isMasked(other), isTrue, reason: '$other');
+    },
+  );
 }

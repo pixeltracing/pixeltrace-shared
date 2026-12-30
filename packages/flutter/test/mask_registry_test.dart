@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pixeltrace_flutter/pixeltrace_flutter.dart';
+import 'package:pixeltrace_flutter/src/internal/config.dart';
 import 'package:pixeltrace_flutter/src/internal/mask_registry.dart';
 
 List<MaskOutline> _collect() {
@@ -117,6 +118,26 @@ void main() {
       _collect().single.shape,
       RRect.fromRectAndRadius(_kBox, const Radius.circular(20)),
     );
+  });
+
+  testWidgets('a mask reports its colour, and a changed one', (tester) async {
+    Widget build(Color? color) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: Center(
+        child: color == null
+            ? const PixeltraceMask(child: SizedBox(width: 100, height: 40))
+            : PixeltraceMask(
+                color: color,
+                child: const SizedBox(width: 100, height: 40),
+              ),
+      ),
+    );
+
+    await tester.pumpWidget(build(null));
+    expect(_collect().single.color, kDefaultMaskColor);
+
+    await tester.pumpWidget(build(const Color(0xFF204060)));
+    expect(_collect().single.color, const Color(0xFF204060));
   });
 
   testWidgets('a mask picks up a changed shape', (tester) async {

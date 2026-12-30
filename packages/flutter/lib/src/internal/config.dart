@@ -1,3 +1,5 @@
+import 'dart:ui' show Color;
+
 import 'package:flutter/foundation.dart';
 
 const kDefaultEndpoint = 'https://ingest.pixeltrace.dev';
@@ -17,6 +19,9 @@ const kDefaultEncodeHeight = 720;
 /// would cover half as long on a 120 Hz display as on a 60 Hz one. The value
 /// is a guess, not a measured bound.
 const kDefaultMaskTrail = Duration(milliseconds: 133);
+
+/// A black soft enough not to look like a hole punched in the recording.
+const kDefaultMaskColor = Color(0xFF0B1120);
 
 /// Where and how the SDK connects to Pixeltrace.
 class PixeltraceServiceConfig {
@@ -49,14 +54,14 @@ class PixeltraceServiceConfig {
   int get hashCode => Object.hash(projectKey, endpoint, workerUrl);
 }
 
-/// How `PixeltraceMask` areas are blacked out of the recording.
+/// How `PixeltraceMask` areas are covered in the recording.
 class PixeltraceMaskConfig {
   /// How long a mask keeps covering the places it has just been.
   ///
   /// The recording cannot tell exactly which of the last few rendered frames
   /// it is looking at, so a mask that moves (in a scrolling list, say) covers
-  /// everywhere it was during this time. Longer is safer and blacks out more
-  /// around moving masks. Shorter blacks out less, and risks masked content
+  /// everywhere it was during this time. Longer is safer and covers more
+  /// around moving masks. Shorter covers less, and risks masked content
   /// showing for a frame where the app renders slowly; at zero, expect that
   /// whenever a mask moves. A mask that stays put is covered regardless.
   ///

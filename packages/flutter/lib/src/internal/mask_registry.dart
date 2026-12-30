@@ -27,17 +27,20 @@ class MaskRegistry {
   }
 }
 
-/// Where one mask is: its outline in its own coordinates, and the affine
-/// transform taking those to physical pixels of its view. The six numbers are
+/// Where one mask is and what it is filled with: its outline in its own
+/// coordinates, and the affine transform taking those to physical pixels of
+/// its view. The six numbers are
 /// named and ordered as a canvas 2D transform's are, so (x, y) lands at
 /// (a*x + c*y + e, b*x + d*y + f).
 @immutable
 class MaskOutline {
   final RRect shape;
   final double a, b, c, d, e, f;
+  final Color color;
 
   const MaskOutline(
     this.shape, {
+    this.color = kDefaultMaskColor,
     this.a = 1,
     this.b = 0,
     this.c = 0,
@@ -47,13 +50,14 @@ class MaskOutline {
   });
 
   /// A plain rectangle already in physical pixels.
-  MaskOutline.rect(Rect rect)
-    : this(RRect.fromRectAndRadius(rect, Radius.zero));
+  MaskOutline.rect(Rect rect, {Color color = kDefaultMaskColor})
+    : this(RRect.fromRectAndRadius(rect, Radius.zero), color: color);
 
   @override
   bool operator ==(Object other) =>
       other is MaskOutline &&
       shape == other.shape &&
+      color == other.color &&
       a == other.a &&
       b == other.b &&
       c == other.c &&
@@ -62,10 +66,10 @@ class MaskOutline {
       f == other.f;
 
   @override
-  int get hashCode => Object.hash(shape, a, b, c, d, e, f);
+  int get hashCode => Object.hash(shape, color, a, b, c, d, e, f);
 
   @override
-  String toString() => 'MaskOutline($shape, $a, $b, $c, $d, $e, $f)';
+  String toString() => 'MaskOutline($shape, $color, $a, $b, $c, $d, $e, $f)';
 }
 
 /// Where the masks have been recently.
@@ -107,18 +111,20 @@ class MaskHistory {
   }
 }
 
-/// Marks the area of its child as one to black out of the recording. Paints
+/// Marks the area of its child as one to cover in the recording. Paints
 /// the child unchanged.
 class RenderPixeltraceMask extends RenderProxyBox {
   final MaskRegistry _registry;
 
-  // Setting this schedules nothing: it is only read when the masks are
-  // collected after a frame, and the rebuild that changes it is a frame.
+  // Setting these schedules nothing: they are only read when the masks are
+  // collected after a frame, and the rebuild that changes one is a frame.
   PixeltraceMaskShape shape;
+  Color color;
 
   RenderPixeltraceMask({
     MaskRegistry? registry,
     this.shape = const PixeltraceRectangleMaskShape(),
+    this.color = kDefaultMaskColor,
     RenderBox? child,
   }) : _registry = registry ?? MaskRegistry.instance,
        super(child);
@@ -171,10 +177,12 @@ class RenderPixeltraceMask extends RenderProxyBox {
           logical.right * ratio,
           logical.bottom * ratio,
         ),
+        color: color,
       );
     }
     return MaskOutline(
       maskShapeOutline(shape, size),
+      color: color,
       a: m[0] * ratio,
       b: m[1] * ratio,
       c: m[4] * ratio,

@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
-/// The outline a `PixeltraceMask` blacks out, fitted to its child's box.
+/// The outline a `PixeltraceMask` covers, fitted to its child's box.
 ///
 /// Anything the child paints outside the outline stays visible in the
 /// recording, so pick one that covers everything the child shows.

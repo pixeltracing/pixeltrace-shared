@@ -56,7 +56,7 @@ class CanvasCompositor {
   /// nothing to draw.
   ///
   /// [timestampMicros] is the frame's presentation timestamp, in microseconds.
-  /// [masks] are blacked out of the frame.
+  /// [masks] are covered in the frame.
   ///
   /// The caller owns the returned frame and must transfer or close it.
   web.VideoFrame? composite(
@@ -102,6 +102,9 @@ class CanvasCompositor {
     final scaleX = fit.width / srcWidth;
     final scaleY = fit.height / srcHeight;
     final shape = mask.shape;
+    // Colour only, no alpha: a see-through fill would not be a mask.
+    final rgb = mask.color.toARGB32() & 0xFFFFFF;
+    _ctx.fillStyle = '#${rgb.toRadixString(16).padLeft(6, '0')}'.toJS;
 
     if (mask.b == 0 && mask.c == 0 && mask.a > 0 && mask.d > 0) {
       final cover = coverInFit(
