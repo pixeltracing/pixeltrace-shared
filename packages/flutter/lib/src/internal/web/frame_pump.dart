@@ -36,6 +36,9 @@ class FramePump {
   /// less means no ceiling.
   int fps;
 
+  Duration get maskTrail => _masks.window;
+  set maskTrail(Duration value) => _masks.window = value;
+
   final CanvasCompositor compositor;
 
   /// Receives each composited frame, and owns it from that moment: it must
@@ -87,7 +90,7 @@ class FramePump {
     _pacer.reset();
     // The first composite must not depend on a Flutter frame arriving before
     // it to learn where the masks are.
-    _masks.snapshot();
+    _masks.snapshot(web.window.performance.now());
 
     if (!_frameCallbackRegistered) {
       _frameCallbackRegistered = true;
@@ -136,7 +139,7 @@ class FramePump {
     if (!_running) {
       return;
     }
-    _masks.snapshot();
+    _masks.snapshot(web.window.performance.now());
     if (_echoFrame) {
       _echoFrame = false;
       return;
@@ -194,7 +197,7 @@ class FramePump {
     try {
       frame = compositor.composite(
         (nowMs * 1000).round(),
-        masks: _masks.recent(),
+        masks: _masks.recent(nowMs),
       );
     } catch (e, s) {
       // A composite that throws must not take the pump down with it: the next

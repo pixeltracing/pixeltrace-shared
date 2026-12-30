@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 
+import 'package:pixeltrace_flutter/src/internal/config.dart';
 import 'package:pixeltrace_flutter/src/internal/connection.dart';
 import 'package:pixeltrace_flutter/src/internal/errors.dart';
 import 'package:pixeltrace_flutter/src/internal/stub/stub_video_source.dart';
@@ -37,6 +38,10 @@ class FakeConnection implements PixeltraceConnection {
 
   /// The rate the currently installed source was captured at.
   int? get fps => (_source as StubVideoSource?)?.fps;
+
+  /// The mask config the currently installed source was captured with.
+  PixeltraceMaskConfig? get maskConfig =>
+      (_source as StubVideoSource?)?.maskConfig;
 
   /// Whether anything is subscribed to state changes.
   bool get hasListeners => _listeners.isNotEmpty;

@@ -1,3 +1,8 @@
+## Unreleased
+
+- Add `PixeltraceCaptureConfig.maskConfig`.
+- A moving mask now trails by time, not by a number of frames.
+
 ## 0.0.5
 
 - Send video in shorter pieces while a session is being watched live, so the

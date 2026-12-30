@@ -1,14 +1,8 @@
+import 'dart:collection';
+
 import 'package:flutter/rendering.dart';
 
-/// How many Flutter frames of mask positions are filled into each captured
-/// frame.
-///
-/// Flutter rasterizes asynchronously on the web and can drop scenes, so the
-/// canvas may be showing any recent frame, not the one just laid out, and
-/// nothing public says which. Filling every recent position covers the gap in
-/// both directions. The number is a guess, not a measured bound: widening it
-/// costs the host app nothing and only over-masks while a mask is moving.
-const kMaskHistoryFrames = 8;
+import 'config.dart';
 
 /// The masks currently in the render tree.
 class MaskRegistry {
@@ -32,26 +26,44 @@ class MaskRegistry {
   }
 }
 
-/// Where the masks were over the last [kMaskHistoryFrames] Flutter frames.
+/// Where the masks have been recently.
+///
+/// Times are milliseconds on any one clock. A frame's positions stand until
+/// the next frame is recorded, so the newest is kept however old it is, and
+/// one older than the window still counts while it was current within it.
 class MaskHistory {
   final MaskRegistry _registry;
 
-  final _frames = List.generate(kMaskHistoryFrames, (_) => <Rect>[]);
-  int _next = 0;
+  /// How far back [recent] reaches.
+  Duration window;
 
-  MaskHistory({MaskRegistry? registry})
+  final _frames = Queue<({double atMs, List<Rect> rects})>();
+
+  MaskHistory({MaskRegistry? registry, this.window = kDefaultMaskTrail})
     : _registry = registry ?? MaskRegistry.instance;
 
-  /// Records where the masks are now, displacing the oldest record. Call once
-  /// per Flutter frame, after paint.
-  void snapshot() {
-    final frame = _frames[_next]..clear();
-    _next = (_next + 1) % _frames.length;
-    _registry.collect(frame);
+  /// Records where the masks are now. Call once per Flutter frame, after
+  /// paint.
+  void snapshot(double nowMs) {
+    _prune(nowMs);
+    final rects = <Rect>[];
+    _registry.collect(rects);
+    _frames.add((atMs: nowMs, rects: rects));
   }
 
-  /// Every distinct rectangle a mask occupied in the recorded frames.
-  Set<Rect> recent() => {for (final frame in _frames) ...frame};
+  /// Every distinct rectangle a mask occupied within the window before
+  /// [nowMs].
+  Set<Rect> recent(double nowMs) {
+    _prune(nowMs);
+    return {for (final frame in _frames) ...frame.rects};
+  }
+
+  void _prune(double nowMs) {
+    final cutoffMs = nowMs - window.inMicroseconds / 1000;
+    while (_frames.length > 1 && _frames.elementAt(1).atMs <= cutoffMs) {
+      _frames.removeFirst();
+    }
+  }
 }
 
 /// Marks the area of its child as one to black out of the recording. Paints

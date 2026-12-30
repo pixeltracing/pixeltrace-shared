@@ -3,6 +3,7 @@ import 'dart:js_interop';
 import 'dart:ui';
 import 'package:web/web.dart' as web;
 
+import '../config.dart';
 import '../errors.dart';
 import '../../video_source.dart';
 
@@ -12,7 +13,9 @@ class WebVideoSource extends PixeltraceVideoSource {
   /// Frames per second at which to capture the video stream.
   final int fps;
 
-  WebVideoSource(this.canvas, {required this.fps});
+  final PixeltraceMaskConfig maskConfig;
+
+  WebVideoSource(this.canvas, {required this.fps, required this.maskConfig});
 }
 
 // TODO: locate canvas corresponding to the view.
@@ -20,6 +23,7 @@ class WebVideoSource extends PixeltraceVideoSource {
 Future<PixeltraceVideoSource> captureFlutterView(
   FlutterView _, {
   required int fps,
+  required PixeltraceMaskConfig maskConfig,
 }) async {
   final canvas = await _awaitFlutterCanvas();
   if (canvas == null) {
@@ -27,7 +31,7 @@ Future<PixeltraceVideoSource> captureFlutterView(
       message: 'failed to find the Flutter <canvas>',
     );
   }
-  return WebVideoSource(canvas, fps: fps);
+  return WebVideoSource(canvas, fps: fps, maskConfig: maskConfig);
 }
 
 /// Resolves with Flutter's render `<canvas>` once it exists, or null if it does

@@ -7,6 +7,17 @@ const kDefaultEndpoint = 'https://ingest.pixeltrace.dev';
 const kDefaultEncodeWidth = 1280;
 const kDefaultEncodeHeight = 720;
 
+/// Flutter rasterizes asynchronously on the web: one scene renders while at
+/// most one more waits, and a newer scene replaces the waiting one. The canvas
+/// therefore shows the last scene to finish, which was laid out up to about
+/// two raster times ago, and nothing public says which scene that is. Masking
+/// every position a mask held in that time covers the gap.
+///
+/// It is a span of time and not a count of frames because the gap is: a count
+/// would cover half as long on a 120 Hz display as on a 60 Hz one. The value
+/// is a guess, not a measured bound.
+const kDefaultMaskTrail = Duration(milliseconds: 133);
+
 /// Where and how the SDK connects to Pixeltrace.
 class PixeltraceServiceConfig {
   /// The project's site key that will receive this traffic.
@@ -38,6 +49,31 @@ class PixeltraceServiceConfig {
   int get hashCode => Object.hash(projectKey, endpoint, workerUrl);
 }
 
+/// How `PixeltraceMask` areas are blacked out of the recording.
+class PixeltraceMaskConfig {
+  /// How long a mask keeps covering the places it has just been.
+  ///
+  /// The recording cannot tell exactly which of the last few rendered frames
+  /// it is looking at, so a mask that moves (in a scrolling list, say) covers
+  /// everywhere it was during this time. Longer is safer and blacks out more
+  /// around moving masks. Shorter blacks out less, and risks masked content
+  /// showing for a frame where the app renders slowly; at zero, expect that
+  /// whenever a mask moves. A mask that stays put is covered regardless.
+  ///
+  /// The default may change between releases.
+  final Duration trail;
+
+  const PixeltraceMaskConfig({this.trail = kDefaultMaskTrail});
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PixeltraceMaskConfig && trail == other.trail;
+
+  @override
+  int get hashCode => trail.hashCode;
+}
+
 class PixeltraceCaptureConfig {
   /// Target (and maximum) frames per second to capture. This is best-effort,
   /// and the capture will automatically degrade in the presence of network
@@ -50,6 +86,9 @@ class PixeltraceCaptureConfig {
   /// When true, Pixeltrace capture is enabled even in [kDebugMode].
   final bool captureInDebugMode;
 
+  /// Can be changed while recording.
+  final PixeltraceMaskConfig maskConfig;
+
   /// Whether capture is active, accounting for [captureInDebugMode].
   bool get enabled => captureEnabled && (!kDebugMode || captureInDebugMode);
 
@@ -57,5 +96,6 @@ class PixeltraceCaptureConfig {
     required this.fps,
     this.captureEnabled = true,
     this.captureInDebugMode = false,
+    this.maskConfig = const PixeltraceMaskConfig(),
   });
 }

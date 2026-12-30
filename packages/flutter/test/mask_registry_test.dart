@@ -127,27 +127,66 @@ void main() {
     expect(_collect(), isEmpty);
   });
 
-  testWidgets('history keeps a moved mask for a fixed number of frames', (
-    tester,
-  ) async {
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final history = MaskHistory();
+  group('history', () {
     const before = Rect.fromLTWH(10, 20, 100, 40);
     const after = Rect.fromLTWH(300, 20, 100, 40);
 
-    await tester.pumpWidget(_at(10, 20));
-    history.snapshot();
-    await tester.pumpWidget(_at(300, 20));
-    history.snapshot();
-    expect(history.recent(), {before, after});
-
-    for (var i = 0; i < kMaskHistoryFrames - 2; i++) {
-      history.snapshot();
+    Future<MaskHistory> moved(
+      WidgetTester tester, {
+      required double atMs,
+    }) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final history = MaskHistory(window: const Duration(milliseconds: 100));
+      await tester.pumpWidget(_at(10, 20));
+      history.snapshot(0);
+      await tester.pumpWidget(_at(300, 20));
+      history.snapshot(atMs);
+      return history;
     }
-    expect(history.recent(), {before, after});
 
-    history.snapshot();
-    expect(history.recent(), {after});
+    testWidgets('keeps where a mask was until the window has passed since '
+        'it moved', (tester) async {
+      final history = await moved(tester, atMs: 1000);
+
+      expect(history.recent(1000), {before, after});
+      expect(history.recent(1099), {before, after});
+      expect(history.recent(1100), {after});
+    });
+
+    testWidgets('keeps the same span however many frames fall in it', (
+      tester,
+    ) async {
+      final history = await moved(tester, atMs: 1000);
+
+      for (var ms = 1001.0; ms < 1100; ms++) {
+        history.snapshot(ms);
+      }
+      expect(history.recent(1099), {before, after});
+
+      history.snapshot(1100);
+      expect(history.recent(1100), {after});
+    });
+
+    testWidgets('follows a window changed after the fact', (tester) async {
+      final history = await moved(tester, atMs: 1000);
+
+      history.window = const Duration(milliseconds: 40);
+      expect(history.recent(1039), {before, after});
+      expect(history.recent(1040), {after});
+    });
+
+    testWidgets('a zero window keeps only the newest position', (tester) async {
+      final history = await moved(tester, atMs: 1000);
+
+      history.window = Duration.zero;
+      expect(history.recent(1000), {after});
+    });
+
+    testWidgets('keeps the newest position however old it is', (tester) async {
+      final history = await moved(tester, atMs: 1000);
+
+      expect(history.recent(60000), {after});
+    });
   });
 }

@@ -31,6 +31,7 @@ class _PixeltraceCaptureState extends State<PixeltraceCapture> {
   PixeltraceErrorSink _sink = const DefaultErrorSink();
   bool _connected = false;
   int? _prevFps;
+  PixeltraceMaskConfig? _prevMaskConfig;
   FlutterView? _prevView;
   int _generation = 0;
 
@@ -76,7 +77,9 @@ class _PixeltraceCaptureState extends State<PixeltraceCapture> {
     }
 
     final view = View.of(context);
-    if (widget.config.fps != _prevFps || view != _prevView) {
+    if (widget.config.fps != _prevFps ||
+        widget.config.maskConfig != _prevMaskConfig ||
+        view != _prevView) {
       _bind(view);
     }
   }
@@ -84,12 +87,18 @@ class _PixeltraceCaptureState extends State<PixeltraceCapture> {
   void _bind(FlutterView view) {
     final link = _link!;
     final fps = widget.config.fps;
+    final maskConfig = widget.config.maskConfig;
     _prevFps = fps;
+    _prevMaskConfig = maskConfig;
     _prevView = view;
 
     final generation = ++_generation;
     _bg(() async {
-      final source = await captureFlutterView(view, fps: fps);
+      final source = await captureFlutterView(
+        view,
+        fps: fps,
+        maskConfig: maskConfig,
+      );
 
       // Torn down, or superseded by a newer binding, while the capture was in
       // flight. Installing now would stream the wrong thing.
@@ -116,6 +125,7 @@ class _PixeltraceCaptureState extends State<PixeltraceCapture> {
     _link = null;
     _connected = false;
     _prevFps = null;
+    _prevMaskConfig = null;
     _prevView = null;
     link.dispose();
   }

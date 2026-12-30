@@ -99,6 +99,27 @@ void main() {
     expect(conn.live, isTrue);
   });
 
+  testWidgets('changing the mask config rebinds the source without '
+      're-establishing', (tester) async {
+    Widget build(Duration trail) => _testRoot(
+      capture: PixeltraceCaptureConfig(
+        fps: 30,
+        captureInDebugMode: true,
+        maskConfig: PixeltraceMaskConfig(trail: trail),
+      ),
+    );
+
+    await tester.pumpWidget(build(const Duration(milliseconds: 100)));
+    await tester.pumpAndSettle();
+    expect(conn.calls, ['prepare', 'establish']);
+
+    await tester.pumpWidget(build(const Duration(milliseconds: 40)));
+    await tester.pumpAndSettle();
+    expect(conn.calls, ['prepare', 'establish', 'swap']);
+    expect(conn.maskConfig!.trail, const Duration(milliseconds: 40));
+    expect(conn.live, isTrue);
+  });
+
   testWidgets('an unchanged config does not re-capture', (tester) async {
     await tester.pumpWidget(_testRoot());
     await tester.pumpAndSettle();

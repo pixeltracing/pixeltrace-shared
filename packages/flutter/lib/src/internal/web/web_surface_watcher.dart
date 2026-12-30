@@ -33,6 +33,8 @@ class WebSurfaceWatcher extends SurfaceWatcher {
       return; // nothing better to bind to yet; try again on the next mutation
     }
 
-    _signals.replaced(WebVideoSource(located, fps: source.fps));
+    _signals.replaced(
+      WebVideoSource(located, fps: source.fps, maskConfig: source.maskConfig),
+    );
   }
 }
