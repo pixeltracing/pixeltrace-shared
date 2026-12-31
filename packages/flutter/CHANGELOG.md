@@ -4,10 +4,10 @@
 - A moving mask now trails by time, not by a number of frames.
 - Add `PixeltraceMask.shape`, to mask a rounded rectangle or a pill instead of
   the child's whole box.
-- Add `PixeltraceMask.color` to choose the fill.
+- Add `PixeltraceMaskConfig.color` to choose the fill.
 - Add `PixeltraceMask.inflate`.
-- Add clip handling, disable with `PixeltraceMaskConfig.clipToVisible` or
-  `PixeltraceMask.clipToVisible`.
+- Add clip handling, disable with `PixeltraceMaskConfig.clipToVisible`.
+- Add `PixeltraceMask.configOverride`, a `PixeltraceMaskConfig` for one mask.
 - A rotated child now displays a rotated mask, not the AABB.
 
 ## 0.0.5

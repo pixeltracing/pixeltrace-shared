@@ -3,13 +3,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pixeltrace_flutter/pixeltrace_flutter.dart';
-import 'package:pixeltrace_flutter/src/internal/config.dart';
 import 'package:pixeltrace_flutter/src/internal/mask_registry.dart';
 
 List<MaskOutline> _collect() {
-  final outlines = <MaskOutline>[];
-  MaskRegistry.instance.collect(outlines);
-  return outlines;
+  final masks = <CollectedMask>[];
+  MaskRegistry.instance.collect(masks);
+  return [for (final mask in masks) mask.outline];
 }
 
 const _kBox = Rect.fromLTWH(0, 0, 100, 40);
@@ -30,10 +29,12 @@ Widget _at(
   Widget Function(Widget)? wrap,
   PixeltraceMaskShape shape = const PixeltraceRectangleMaskShape(),
   EdgeInsets inflate = EdgeInsets.zero,
+  PixeltraceMaskConfig? override,
 }) {
   final mask = PixeltraceMask(
     shape: shape,
     inflate: inflate,
+    configOverride: override,
     child: const SizedBox(width: 100, height: 40),
   );
   return Directionality(
@@ -122,25 +123,36 @@ void main() {
     );
   });
 
-  testWidgets('a mask reports its colour, and a changed one', (tester) async {
-    Widget build(Color? color) => Directionality(
-      textDirection: TextDirection.ltr,
-      child: Center(
-        child: color == null
-            ? const PixeltraceMask(child: SizedBox(width: 100, height: 40))
-            : PixeltraceMask(
-                color: color,
-                child: const SizedBox(width: 100, height: 40),
-              ),
-      ),
-    );
+  testWidgets(
+    'a mask reports the colour of its override, or else of the config',
+    (tester) async {
+      Widget build(Color? color) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: PixeltraceMask(
+            configOverride: color == null
+                ? null
+                : PixeltraceMaskConfig(color: color),
+            child: const SizedBox(width: 100, height: 40),
+          ),
+        ),
+      );
 
-    await tester.pumpWidget(build(null));
-    expect(_collect().single.color, kDefaultMaskColor);
+      await tester.pumpWidget(build(null));
+      expect(_collect().single.color, PixeltraceMaskConfig.kDefaultColor);
 
-    await tester.pumpWidget(build(const Color(0xFF204060)));
-    expect(_collect().single.color, const Color(0xFF204060));
-  });
+      await tester.pumpWidget(build(const Color(0xFF204060)));
+      expect(_collect().single.color, const Color(0xFF204060));
+
+      await tester.pumpWidget(build(null));
+      final masks = <CollectedMask>[];
+      MaskRegistry.instance.collect(
+        masks,
+        const PixeltraceMaskConfig(color: Color(0xFF102030)),
+      );
+      expect(masks.single.outline.color, const Color(0xFF102030));
+    },
+  );
 
   testWidgets('an inflated mask reaches past its child by each side\'s '
       'amount, where the child stays put', (tester) async {
@@ -235,7 +247,7 @@ void main() {
   group('clipping to what is visible', () {
     // A 100 x 40 mask whose top left is at [left], [top], inside a 200 x 100
     // clip at the origin.
-    Widget clipped(double left, double top, {bool? clipToVisible}) =>
+    Widget clipped(double left, double top, {PixeltraceMaskConfig? override}) =>
         Directionality(
           textDirection: TextDirection.ltr,
           child: Align(
@@ -251,7 +263,7 @@ void main() {
                       left: left,
                       top: top,
                       child: PixeltraceMask(
-                        clipToVisible: clipToVisible,
+                        configOverride: override,
                         child: const SizedBox(width: 100, height: 40),
                       ),
                     ),
@@ -263,9 +275,12 @@ void main() {
         );
 
     List<MaskOutline> collect({bool clipToVisible = true}) {
-      final outlines = <MaskOutline>[];
-      MaskRegistry.instance.collect(outlines, clipToVisible: clipToVisible);
-      return outlines;
+      final masks = <CollectedMask>[];
+      MaskRegistry.instance.collect(
+        masks,
+        PixeltraceMaskConfig(clipToVisible: clipToVisible),
+      );
+      return [for (final mask in masks) mask.outline];
     }
 
     setUp(() {
@@ -323,15 +338,37 @@ void main() {
       expect(collect(clipToVisible: false).single.clip, isNull);
     });
 
-    testWidgets('a mask that says for itself overrides the default', (
-      tester,
-    ) async {
-      await tester.pumpWidget(clipped(150, 80, clipToVisible: false));
-      expect(collect().single.clip, isNull);
+    testWidgets(
+      'a mask with an override clips by it, or by the config if it sets none',
+      (tester) async {
+        await tester.pumpWidget(
+          clipped(
+            150,
+            80,
+            override: const PixeltraceMaskConfig(clipToVisible: false),
+          ),
+        );
+        expect(collect().single.clip, isNull);
 
-      await tester.pumpWidget(clipped(150, 80, clipToVisible: true));
-      expect(collect(clipToVisible: false).single.clip, isNotNull);
-    });
+        await tester.pumpWidget(
+          clipped(
+            150,
+            80,
+            override: const PixeltraceMaskConfig(clipToVisible: true),
+          ),
+        );
+        expect(collect(clipToVisible: false).single.clip, isNotNull);
+
+        await tester.pumpWidget(
+          clipped(
+            150,
+            80,
+            override: const PixeltraceMaskConfig(trail: Duration.zero),
+          ),
+        );
+        expect(collect(clipToVisible: false).single.clip, isNull);
+      },
+    );
 
     testWidgets('a row scrolled partly out of a list is cut by the list', (
       tester,
@@ -363,13 +400,13 @@ void main() {
       expect(outline.clip, const Rect.fromLTWH(0, 0, 400, 200));
     });
 
-    testWidgets('history clips by its own setting', (tester) async {
+    testWidgets('history clips by its config', (tester) async {
       await tester.pumpWidget(clipped(150, 80));
       final history = MaskHistory()..snapshot(0);
       expect(history.recent(0).single.clip, isNotNull);
 
       history
-        ..clipToVisible = false
+        ..config = const PixeltraceMaskConfig(clipToVisible: false)
         ..snapshot(1);
       expect(history.recent(1).map((o) => o.clip), contains(null));
     });
@@ -457,16 +494,20 @@ void main() {
     final before = _boxAt(10, 20);
     final after = _boxAt(300, 20);
 
+    PixeltraceMaskConfig trail(int ms) =>
+        PixeltraceMaskConfig(trail: Duration(milliseconds: ms));
+
     Future<MaskHistory> moved(
       WidgetTester tester, {
       required double atMs,
+      PixeltraceMaskConfig? override,
     }) async {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      final history = MaskHistory(window: const Duration(milliseconds: 100));
-      await tester.pumpWidget(_at(10, 20));
+      final history = MaskHistory(config: trail(100));
+      await tester.pumpWidget(_at(10, 20, override: override));
       history.snapshot(0);
-      await tester.pumpWidget(_at(300, 20));
+      await tester.pumpWidget(_at(300, 20, override: override));
       history.snapshot(atMs);
       return history;
     }
@@ -497,7 +538,7 @@ void main() {
     testWidgets('follows a window changed after the fact', (tester) async {
       final history = await moved(tester, atMs: 1000);
 
-      history.window = const Duration(milliseconds: 40);
+      history.config = trail(40);
       expect(history.recent(1039), {before, after});
       expect(history.recent(1040), {after});
     });
@@ -505,7 +546,7 @@ void main() {
     testWidgets('a zero window keeps only the newest position', (tester) async {
       final history = await moved(tester, atMs: 1000);
 
-      history.window = Duration.zero;
+      history.config = trail(0);
       expect(history.recent(1000), {after});
     });
 
@@ -514,5 +555,27 @@ void main() {
 
       expect(history.recent(60000), {after});
     });
+
+    testWidgets(
+      'a mask with an override trails by it, or by the config if it sets none',
+      (tester) async {
+        var history = await moved(tester, atMs: 1000, override: trail(40));
+        expect(history.recent(1039), {before, after});
+        expect(history.recent(1040), {after});
+
+        history = await moved(tester, atMs: 1000, override: trail(250));
+        history.snapshot(1200);
+        expect(history.recent(1249), {before, after});
+        expect(history.recent(1250), {after});
+
+        history = await moved(
+          tester,
+          atMs: 1000,
+          override: const PixeltraceMaskConfig(clipToVisible: false),
+        );
+        expect(history.recent(1099), {before, after});
+        expect(history.recent(1100), {after});
+      },
+    );
   });
 }

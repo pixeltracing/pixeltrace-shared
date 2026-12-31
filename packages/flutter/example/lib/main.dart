@@ -35,6 +35,7 @@ class ExampleApp extends StatelessWidget {
       // Capture is off in debug builds by default; the example is run in debug
       // mode, so opt in explicitly.
       captureConfig: const PixeltraceCaptureConfig(
+        maskConfig: PixeltraceMaskConfig(color: _kMaskColor),
         fps: 30,
         captureInDebugMode: true,
       ),
@@ -77,7 +78,6 @@ class _CounterPageState extends State<CounterPage> {
               // showing, so it is inflated to keep the text out of them.
               PixeltraceMask(
                 shape: PixeltraceStadiumMaskShape(),
-                color: _kMaskColor,
                 inflate: EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                 child: Text('4242 4242 4242 4242'),
               ),
@@ -97,7 +97,6 @@ class _CounterPageState extends State<CounterPage> {
                 ? const Center(
                     child: PixeltraceMask(
                       shape: PixeltraceStadiumMaskShape(),
-                      color: _kMaskColor,
                       inflate: EdgeInsets.all(5),
                       child: CircularProgressIndicator(),
                     ),
@@ -136,7 +135,6 @@ class _Row extends StatelessWidget {
       leading: masked
           ? PixeltraceMask(
               shape: const PixeltraceStadiumMaskShape(),
-              color: _kMaskColor,
               child: avatar,
             )
           : avatar,
@@ -148,7 +146,6 @@ class _Row extends StatelessWidget {
                 shape: const PixeltraceRoundedMaskShape(
                   BorderRadius.all(Radius.circular(6)),
                 ),
-                color: _kMaskColor,
                 inflate: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 child: email,
               ),

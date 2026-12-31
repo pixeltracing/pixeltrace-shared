@@ -16,19 +16,30 @@ class MaskRegistry {
 
   void remove(RenderPixeltraceMask mask) => _masks.remove(mask);
 
-  /// Appends to [into] the outline of every mask that is on screen.
-  /// [clipToVisible] applies to the masks that do not say for themselves.
-  void collect(List<MaskOutline> into, {bool clipToVisible = true}) {
+  /// Appends to [into] every mask that is on screen. [config] applies to the
+  /// masks that have no override.
+  void collect(
+    List<CollectedMask> into, [
+    PixeltraceMaskConfig config = const PixeltraceMaskConfig(),
+  ]) {
     for (final mask in _masks) {
+      final merged = config.merge(mask.configOverride);
       final outline = mask.paintedOutline(
-        clipToVisible: mask.clipToVisible ?? clipToVisible,
+        clipToVisible:
+            merged.clipToVisible ?? PixeltraceMaskConfig.kDefaultClipToVisible,
+        color: merged.color ?? PixeltraceMaskConfig.kDefaultColor,
       );
       if (outline != null) {
-        into.add(outline);
+        into.add((outline: outline, override: mask.configOverride));
       }
     }
   }
 }
+
+/// A mask's outline in one frame, with the mask's override. The override is
+/// kept unmerged because the config under it may change while the outline is
+/// still trailing.
+typedef CollectedMask = ({MaskOutline outline, PixeltraceMaskConfig? override});
 
 /// Where one mask is and what it is filled with: its outline in its own
 /// coordinates, and the affine transform taking those to physical pixels of
@@ -47,7 +58,7 @@ class MaskOutline {
 
   const MaskOutline(
     this.shape, {
-    this.color = kDefaultMaskColor,
+    this.color = PixeltraceMaskConfig.kDefaultColor,
     this.clip,
     this.a = 1,
     this.b = 0,
@@ -58,12 +69,15 @@ class MaskOutline {
   });
 
   /// A plain rectangle already in physical pixels.
-  MaskOutline.rect(Rect rect, {Color color = kDefaultMaskColor, Rect? clip})
-    : this(
-        RRect.fromRectAndRadius(rect, Radius.zero),
-        color: color,
-        clip: clip,
-      );
+  MaskOutline.rect(
+    Rect rect, {
+    Color color = PixeltraceMaskConfig.kDefaultColor,
+    Rect? clip,
+  }) : this(
+         RRect.fromRectAndRadius(rect, Radius.zero),
+         color: color,
+         clip: clip,
+       );
 
   @override
   bool operator ==(Object other) =>
@@ -94,36 +108,56 @@ class MaskOutline {
 class MaskHistory {
   final MaskRegistry _registry;
 
-  /// How far back [recent] reaches.
-  Duration window;
+  /// Applies to the masks that have no override.
+  PixeltraceMaskConfig config;
 
-  /// Whether masks that do not say for themselves are clipped to what is
-  /// visible of them.
-  bool clipToVisible = true;
+  final _frames = Queue<({double atMs, List<CollectedMask> masks})>();
 
-  final _frames = Queue<({double atMs, List<MaskOutline> outlines})>();
-
-  MaskHistory({MaskRegistry? registry, this.window = kDefaultMaskTrail})
-    : _registry = registry ?? MaskRegistry.instance;
+  MaskHistory({
+    MaskRegistry? registry,
+    this.config = const PixeltraceMaskConfig(),
+  }) : _registry = registry ?? MaskRegistry.instance;
 
   /// Records where the masks are now. Call once per Flutter frame, after
   /// paint.
   void snapshot(double nowMs) {
     _prune(nowMs);
-    final outlines = <MaskOutline>[];
-    _registry.collect(outlines, clipToVisible: clipToVisible);
-    _frames.add((atMs: nowMs, outlines: outlines));
+    final masks = <CollectedMask>[];
+    _registry.collect(masks, config);
+    _frames.add((atMs: nowMs, masks: masks));
   }
 
-  /// Every distinct outline a mask had within the window before [nowMs].
+  /// Every distinct outline a mask had within its trail before [nowMs].
   Set<MaskOutline> recent(double nowMs) {
     _prune(nowMs);
-    return {for (final frame in _frames) ...frame.outlines};
+    final outlines = <MaskOutline>{};
+    for (var i = 0; i < _frames.length; i++) {
+      final untilMs = _untilMs(i);
+      for (final mask in _frames.elementAt(i).masks) {
+        if (_trails(mask, untilMs, nowMs)) {
+          outlines.add(mask.outline);
+        }
+      }
+    }
+    return outlines;
   }
 
+  /// When the frame at [index] stopped being the current one.
+  double _untilMs(int index) => index + 1 < _frames.length
+      ? _frames.elementAt(index + 1).atMs
+      : double.infinity;
+
+  bool _trails(CollectedMask mask, double untilMs, double nowMs) =>
+      untilMs >
+      nowMs -
+          (config.merge(mask.override).trail ??
+                      PixeltraceMaskConfig.kDefaultTrail)
+                  .inMicroseconds /
+              1000;
+
   void _prune(double nowMs) {
-    final cutoffMs = nowMs - window.inMicroseconds / 1000;
-    while (_frames.length > 1 && _frames.elementAt(1).atMs <= cutoffMs) {
+    while (_frames.length > 1 &&
+        !_frames.first.masks.any((mask) => _trails(mask, _untilMs(0), nowMs))) {
       _frames.removeFirst();
     }
   }
@@ -137,8 +171,7 @@ class RenderPixeltraceMask extends RenderProxyBox {
   // Setting these schedules nothing: they are only read when the masks are
   // collected after a frame, and the rebuild that changes one is a frame.
   PixeltraceMaskShape shape;
-  Color color;
-  bool? clipToVisible;
+  PixeltraceMaskConfig? configOverride;
 
   EdgeInsets get inflate => _inflate;
   EdgeInsets _inflate;
@@ -150,9 +183,8 @@ class RenderPixeltraceMask extends RenderProxyBox {
   RenderPixeltraceMask({
     MaskRegistry? registry,
     this.shape = const PixeltraceRectangleMaskShape(),
-    this.color = kDefaultMaskColor,
     EdgeInsets inflate = EdgeInsets.zero,
-    this.clipToVisible,
+    this.configOverride,
     RenderBox? child,
   }) : assert(inflate.isNonNegative, 'a mask cannot cover less than its child'),
        _inflate = inflate,
@@ -185,7 +217,10 @@ class RenderPixeltraceMask extends RenderProxyBox {
 
   /// Where this mask is, or null if it was not painted in the latest frame.
   /// With [clipToVisible], that includes being clipped away entirely.
-  MaskOutline? paintedOutline({required bool clipToVisible}) {
+  MaskOutline? paintedOutline({
+    required bool clipToVisible,
+    required Color color,
+  }) {
     final layer = this.layer;
     final root = owner?.rootNode;
     if (layer == null || !layer.attached || root is! RenderView) {

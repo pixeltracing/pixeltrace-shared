@@ -19,34 +19,28 @@ class PixeltraceMask extends SingleChildRenderObjectWidget {
   /// The shape of the mask.
   final PixeltraceMaskShape shape;
 
-  /// The fill color of the mask (alpha is ignored and treated as 0xff).
-  final Color color;
-
   /// How far the masked area reaches beyond the child's box on each side in
   /// logical pixels. This inflation does not change app layout, and only
   /// affects the mask's visual size in the recording.
   final EdgeInsets inflate;
 
-  /// Whether the masked area stops where something above this widget clips
-  /// it, such as the edge of a scrolling list. Null (the default) follows
-  /// `PixeltraceMaskConfig.clipToVisible`.
-  final bool? clipToVisible;
+  /// Overrides `PixeltraceCaptureConfig.maskConfig` for this mask, field by
+  /// field: a field left null here follows the capture's config.
+  final PixeltraceMaskConfig? configOverride;
 
   const PixeltraceMask({
     required Widget super.child,
     this.shape = const PixeltraceRectangleMaskShape(),
-    this.color = kDefaultMaskColor,
     this.inflate = EdgeInsets.zero,
-    this.clipToVisible,
+    this.configOverride,
     super.key,
   });
 
   @override
   RenderObject createRenderObject(BuildContext context) => RenderPixeltraceMask(
     shape: shape,
-    color: color,
     inflate: inflate,
-    clipToVisible: clipToVisible,
+    configOverride: configOverride,
   );
 
   @override
@@ -56,8 +50,7 @@ class PixeltraceMask extends SingleChildRenderObjectWidget {
   ) {
     renderObject
       ..shape = shape
-      ..color = color
       ..inflate = inflate
-      ..clipToVisible = clipToVisible;
+      ..configOverride = configOverride;
   }
 }

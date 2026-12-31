@@ -37,10 +37,7 @@ class FramePump {
   /// less means no ceiling.
   int fps;
 
-  set maskConfig(PixeltraceMaskConfig value) {
-    _masks.window = value.trail;
-    _masks.clipToVisible = value.clipToVisible;
-  }
+  set maskConfig(PixeltraceMaskConfig value) => _masks.config = value;
 
   final CanvasCompositor compositor;
 

@@ -34,7 +34,7 @@ bool _isColor(Rgba p, Color color) {
       (p.$3 - (argb & 0xFF)).abs() <= 2;
 }
 
-bool isMasked(Rgba p) => _isColor(p, kDefaultMaskColor);
+bool isMasked(Rgba p) => _isColor(p, PixeltraceMaskConfig.kDefaultColor);
 
 /// Whether [p] is the magenta of [_filledCanvas].
 bool isContent(Rgba p) => p.$1 > 200 && p.$3 > 200;
