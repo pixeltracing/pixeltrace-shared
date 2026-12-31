@@ -30,10 +30,11 @@ class _PixeltraceCaptureState extends State<PixeltraceCapture> {
 
   PixeltraceErrorSink _sink = const DefaultErrorSink();
   bool _connected = false;
+  int _generation = 0;
+
   int? _prevFps;
   PixeltraceMaskConfig? _prevMaskConfig;
   FlutterView? _prevView;
-  int _generation = 0;
 
   @override
   void didChangeDependencies() {

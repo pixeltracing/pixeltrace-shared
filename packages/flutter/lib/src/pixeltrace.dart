@@ -11,10 +11,15 @@ import 'widgets/pixeltrace_service.dart';
 /// inserted anywhere in the widget tree. In future, this API may change to
 /// capture only the subtree rooted at [child].
 class Pixeltrace extends StatelessWidget {
-  /// Configure the connection to the Pixeltrace ingestion service.
+  /// Configures the connection to the Pixeltrace ingestion service.
   final PixeltraceServiceConfig serviceConfig;
+
+  /// Configures how the session is recorded.
   final PixeltraceCaptureConfig captureConfig;
+
+  /// Configures where and how Pixeltrace errors are surfaced.
   final PixeltraceErrorSink errorSink;
+
   final Widget? child;
 
   const Pixeltrace({
