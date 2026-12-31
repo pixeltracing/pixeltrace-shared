@@ -1,27 +1,44 @@
+/// How to read this example.
+///
+/// The setup is a fictional billing-style dashboard page. There is some PII
+/// shown on screen in the form of user email addresses and their payment
+/// information.
+///
+/// Start at the root `Pixeltrace()` widget in [ExampleApp]. Then, search for
+/// the usages of [PixeltraceMask] to see how PII masking works.
+///
+/// The code in lib/ui/ is AI-written styling and demo widgets, you can read it
+/// if you're curious but it contains no Pixeltrace-specific plumbing.
+library;
+
 import 'package:flutter/material.dart';
 import 'package:pixeltrace_flutter/pixeltrace_flutter.dart';
 
-const _kProjectKey = String.fromEnvironment(
-  'PIXELTRACE_PROJECT_KEY',
+import 'data.dart';
+import 'ui/theme.dart';
+import 'ui/widgets.dart';
+
+const _kSiteKey = String.fromEnvironment(
+  'PIXELTRACE_SITE_KEY',
   defaultValue: 'your-project-key',
 );
 
-// Defaults to production; override to try the example against another
-// deployment.
-const _kEndpoint = String.fromEnvironment(
-  'PIXELTRACE_ENDPOINT',
-  defaultValue: 'https://ingest.pixeltrace.dev',
-);
-
-// What the masks are filled with in the recording. The app never shows it.
-const _kMaskColor = Color(0xFF334155);
+const _kMaskColor = Color(0xFF93A19B);
+const _kAppName = 'Marlow';
 
 void main() {
   runApp(const ExampleApp());
 }
 
-class ExampleApp extends StatelessWidget {
+class ExampleApp extends StatefulWidget {
   const ExampleApp({super.key});
+
+  @override
+  State<ExampleApp> createState() => _ExampleAppState();
+}
+
+class _ExampleAppState extends State<ExampleApp> {
+  bool _recording = true;
 
   @override
   Widget build(BuildContext context) {
@@ -29,128 +46,115 @@ class ExampleApp extends StatelessWidget {
     // service.
     return Pixeltrace(
       serviceConfig: const PixeltraceServiceConfig(
-        projectKey: _kProjectKey,
-        endpoint: _kEndpoint,
+        projectKey: _kSiteKey,
+        endpoint: 'https://ingest.pixeltrace.dev',
       ),
-      // Capture is off in debug builds by default; the example is run in debug
-      // mode, so opt in explicitly.
-      captureConfig: const PixeltraceCaptureConfig(
-        maskConfig: PixeltraceMaskConfig(color: _kMaskColor),
+      captureConfig: PixeltraceCaptureConfig(
+        maskConfig: const PixeltraceMaskConfig(color: _kMaskColor),
         fps: 30,
         captureInDebugMode: true,
+        captureEnabled: _recording,
       ),
       child: MaterialApp(
-        title: 'Pixeltrace Example',
-        theme: ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true),
-        home: const CounterPage(),
+        title: _kAppName,
+        debugShowCheckedModeBanner: false,
+        theme: appTheme,
+        home: TeamPage(
+          recording: _recording,
+          onRecordingChanged: (value) => setState(() => _recording = value),
+        ),
       ),
     );
   }
 }
 
-class CounterPage extends StatefulWidget {
-  const CounterPage({super.key});
+/// The billing screen of a made-up product. What matters here is the
+/// [PixeltraceMask]s: each one covers its child in the recording, while the app
+/// itself looks the same with or without them.
+class TeamPage extends StatefulWidget {
+  final bool recording;
+  final ValueChanged<bool> onRecordingChanged;
+
+  const TeamPage({
+    required this.recording,
+    required this.onRecordingChanged,
+    super.key,
+  });
 
   @override
-  State<CounterPage> createState() => _CounterPageState();
+  State<TeamPage> createState() => _TeamPageState();
 }
 
-class _CounterPageState extends State<CounterPage> {
-  int _count = 0;
-  bool _animate = false;
+class _TeamPageState extends State<TeamPage> {
+  static const _kSeatPrice = 12;
+
+  int _seats = 5;
+  bool _live = false;
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Pixeltrace Example')),
-      body: Column(
-        children: [
-          const SizedBox(height: 16),
-          const Text('This screen is being streamed to Pixeltrace.'),
-          const SizedBox(height: 16),
-          Text('$_count', style: Theme.of(context).textTheme.displayMedium),
-          const SizedBox(height: 8),
-          const Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text('Card number: '),
-              // A rounded mask leaves the corners of the child's box
-              // showing, so it is inflated to keep the text out of them.
-              PixeltraceMask(
-                shape: PixeltraceStadiumMaskShape(),
-                inflate: EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                child: Text('4242 4242 4242 4242'),
-              ),
-            ],
+    return PageFrame(
+      appName: _kAppName,
+      title: 'Team & billing',
+      subtitle: 'Manage seats, payment and the people on your plan.',
+      panels: [
+        SeatsPanel(
+          seats: _seats,
+          caption: '\$${_seats * _kSeatPrice} per month',
+          onRemove: _seats > 1 ? () => setState(() => _seats--) : null,
+          onAdd: () => setState(() => _seats++),
+        ),
+        const PaymentCard(
+          holder: 'Dana Whitfield',
+          expires: '08/29',
+          // Mask the credit card number. A rounded mask leaves the corners of
+          // the child's box showing, so we inflate it to keep the text out.
+          number: PixeltraceMask(
+            shape: PixeltraceStadiumMaskShape(),
+            inflate: EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+            child: Text('4242 4242 4242 4242'),
           ),
-          // Steady motion and scrolling, to see how each comes through in a
-          // recording or a live view. The spinner and every third row are
-          // masked, to see that a mask keeps up with what it covers.
-          SwitchListTile(
-            title: const Text('Animate'),
-            value: _animate,
-            onChanged: (value) => setState(() => _animate = value),
-          ),
-          SizedBox(
-            height: 48,
-            child: _animate
-                ? const Center(
-                    child: PixeltraceMask(
-                      shape: PixeltraceStadiumMaskShape(),
-                      inflate: EdgeInsets.all(5),
-                      child: CircularProgressIndicator(),
-                    ),
-                  )
-                : null,
-          ),
-          const Divider(height: 1),
-          Expanded(
-            child: ListView.builder(
-              itemCount: 100,
-              itemBuilder: (context, index) =>
-                  _Row(number: index + 1, masked: index % 3 == 0),
+        ),
+        RevenuePanel(
+          live: _live,
+          onLiveChanged: (value) => setState(() => _live = value),
+          // Mask the revenue number.
+          amount: PixeltraceMask(
+            shape: const PixeltraceRoundedMaskShape(
+              BorderRadius.all(Radius.circular(10)),
             ),
+            inflate: const EdgeInsets.symmetric(horizontal: 8),
+            child: RevenueTicker(running: _live),
           ),
-        ],
+        ),
+      ],
+      listTitle: 'Members',
+      itemCount: memberCount,
+      itemBuilder: (context, index) {
+        final member = memberAt(index);
+        return MemberTile(
+          name: member.name,
+          role: member.role,
+          highlightRole: member.role != 'Member',
+          // Mask user avatar (maybe a picture of them).
+          avatar: PixeltraceMask(
+            shape: const PixeltraceStadiumMaskShape(),
+            child: Avatar(name: member.name, index: index),
+          ),
+          // Mask the user's email address.
+          email: PixeltraceMask(
+            shape: const PixeltraceRoundedMaskShape(
+              BorderRadius.all(Radius.circular(6)),
+            ),
+            inflate: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            child: Text(member.email),
+          ),
+        );
+      },
+      footer: RecordingBar(
+        recording: widget.recording,
+        onChanged: widget.onRecordingChanged,
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => setState(() => _count++),
-        child: const Icon(Icons.add),
-      ),
-    );
-  }
-}
-
-class _Row extends StatelessWidget {
-  final int number;
-  final bool masked;
-
-  const _Row({required this.number, required this.masked});
-
-  @override
-  Widget build(BuildContext context) {
-    final avatar = CircleAvatar(child: Text('$number'));
-    final email = Text('user$number@example.com');
-    return ListTile(
-      leading: masked
-          ? PixeltraceMask(
-              shape: const PixeltraceStadiumMaskShape(),
-              child: avatar,
-            )
-          : avatar,
-      title: Text('Row $number'),
-      subtitle: masked
-          ? Align(
-              alignment: Alignment.centerLeft,
-              child: PixeltraceMask(
-                shape: const PixeltraceRoundedMaskShape(
-                  BorderRadius.all(Radius.circular(6)),
-                ),
-                inflate: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                child: email,
-              ),
-            )
-          : email,
     );
   }
 }

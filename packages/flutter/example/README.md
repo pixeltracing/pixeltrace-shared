@@ -1,7 +1,14 @@
 # pixeltrace_flutter example
 
-A minimal app that streams its UI to Pixeltrace by wrapping itself in a
-[`Pixeltrace`] widget. See [`lib/main.dart`](lib/main.dart) for the integration.
+A small app that streams its UI to Pixeltrace by wrapping itself in a
+[`Pixeltrace`] widget. It is dressed up as the billing screen of a made-up
+product, with the sensitive parts masked.
+
+See [`lib/main.dart`](lib/main.dart) for the integration: everything that
+touches Pixeltrace is there. `lib/ui/` is styling only and `lib/data.dart` is
+sample data; neither is needed to follow the example.
+
+The bar at the bottom of the screen stops the recording and starts a new one.
 
 ## Running
 
