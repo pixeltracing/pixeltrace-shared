@@ -5,7 +5,13 @@ import 'internal/errors.dart';
 import 'widgets/pixeltrace_capture.dart';
 import 'widgets/pixeltrace_service.dart';
 
+/// Configurable recording of the Flutter app containing this widget.
+///
+/// Currently, this captures the entire app, and therefore can technically be
+/// inserted anywhere in the widget tree. In future, this API may change to
+/// capture only the subtree rooted at [child].
 class Pixeltrace extends StatelessWidget {
+  /// Configure the connection to the Pixeltrace ingestion service.
   final PixeltraceServiceConfig serviceConfig;
   final PixeltraceCaptureConfig captureConfig;
   final PixeltraceErrorSink errorSink;

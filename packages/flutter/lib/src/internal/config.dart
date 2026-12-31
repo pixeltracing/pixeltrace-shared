@@ -2,28 +2,31 @@ import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
 
+/// Default endpoint of the hosted Pixeltrace ingestion service.
 const kDefaultEndpoint = 'https://ingest.pixeltrace.dev';
 
 /// Dimensions frames are composited and encoded at. Fixed for the whole
-/// session, so a surface swap only changes the fit, never the encoder.
+/// session, meaning that a surface swap only changes the fit (i.e. with
+/// letterboxing) of the new surface within this size.
 const kDefaultEncodeWidth = 1280;
 const kDefaultEncodeHeight = 720;
 
-/// Flutter rasterizes asynchronously on the web: one scene renders while at
-/// most one more waits, and a newer scene replaces the waiting one. The canvas
-/// therefore shows the last scene to finish, which was laid out up to about
-/// two raster times ago, and nothing public says which scene that is. Masking
-/// every position a mask held in that time covers the gap.
+/// Flutter appears to rasterize asynchronously in such a way that the canvas
+/// shows the last scene to finish, which was laid out up to several frames ago.
+/// There is currently no public Flutter API that tells us exactly which scene
+/// that is. So, Pixeltrace draws a mask shape interpolated across the span of
+/// time that the child could plausibly have been visible.
 ///
-/// It is a span of time and not a count of frames because the gap is: a count
-/// would cover half as long on a 120 Hz display as on a 60 Hz one. The value
-/// is a guess, not a measured bound.
-const kDefaultMaskTrail = Duration(milliseconds: 133);
+/// At 60hz, the default mask trail of 66ms corresponds to about 4 frames, which
+/// is a reasonable default but may not be enough for e.g. fast-moving scrolled
+/// regions.
+const kDefaultMaskTrail = Duration(milliseconds: 66);
 
-/// A black soft enough not to look like a hole punched in the recording.
+/// Default fill color of masked regions.
 const kDefaultMaskColor = Color(0xFF0B1120);
 
-/// Where and how the SDK connects to Pixeltrace.
+/// Where and how the SDK connects to Pixeltrace. Changing these options during
+/// a recording session will end the session and start a new one.
 class PixeltraceServiceConfig {
   /// The project's site key that will receive this traffic.
   final String projectKey;
@@ -31,9 +34,10 @@ class PixeltraceServiceConfig {
   /// URL of the ingest service.
   final String endpoint;
 
-  /// Overrides where the capture worker is loaded from. Null serves the copy bundled with the package, which is what
-  /// nearly every host wants; set it only when a content security policy
-  /// requires the bundle to come from your own origin.
+  /// Overrides where the capture worker is loaded from. The default of null
+  /// serves the copy bundled with the package, which works in most cases.
+  /// Provide a value for this when a content security policy requires the
+  /// bundle to come from your own origin.
   final String? workerUrl;
 
   const PixeltraceServiceConfig({
@@ -55,29 +59,15 @@ class PixeltraceServiceConfig {
 }
 
 /// How `PixeltraceMask` areas are covered in the recording.
+/// `PixeltraceMask.configOverride` replaces it for one mask.
 class PixeltraceMaskConfig {
-  /// How long a mask keeps covering the places it has just been.
-  ///
-  /// The recording cannot tell exactly which of the last few rendered frames
-  /// it is looking at, so a mask that moves (in a scrolling list, say) covers
-  /// everywhere it was during this time. Longer is safer and covers more
-  /// around moving masks. Shorter covers less, and risks masked content
-  /// showing for a frame where the app renders slowly; at zero, expect that
-  /// whenever a mask moves. A mask that stays put is covered regardless.
-  ///
-  /// The default may change between releases.
+  /// How long a mask keeps covering the places it has been.
   final Duration trail;
 
-  /// Whether a mask covers only the part of itself that is on screen.
-  ///
-  /// When true (the default), a mask is cut off where something above it in
-  /// the widget tree clips it: a masked row scrolled halfway out of a list
-  /// stops at the edge of the list, and does not cover what is next to it.
-  /// When false, every mask covers its whole area regardless.
-  ///
-  /// This goes by the clips that widgets report, so turn it off if masked
-  /// content shows where a custom widget claims to clip and does not.
-  /// `PixeltraceMask.clipToVisible` overrides this for one mask.
+  /// When true (the default), a mask is cut off where something above it in the
+  /// widget tree clips it: e.g. a masked row scrolled halfway out of a list
+  /// stops at the edge of the list. When false, every mask covers its whole
+  /// area regardless of what's on top of it.
   final bool clipToVisible;
 
   const PixeltraceMaskConfig({
@@ -96,10 +86,10 @@ class PixeltraceMaskConfig {
   int get hashCode => Object.hash(trail, clipToVisible);
 }
 
+/// Configuration options for the Pixeltrace capture. In general these options
+/// can be changed while recording without interrupting the session.
 class PixeltraceCaptureConfig {
-  /// Target (and maximum) frames per second to capture. This is best-effort,
-  /// and the capture will automatically degrade in the presence of network
-  /// congestion, dropping either frames or resolution as required.
+  /// Max (and best-effort target) frames per second to capture.
   final int fps;
 
   /// When true (the default), Pixeltrace capture is enabled.
@@ -108,10 +98,10 @@ class PixeltraceCaptureConfig {
   /// When true, Pixeltrace capture is enabled even in [kDebugMode].
   final bool captureInDebugMode;
 
-  /// Can be changed while recording.
+  /// Default configuration of masking.
   final PixeltraceMaskConfig maskConfig;
 
-  /// Whether capture is active, accounting for [captureInDebugMode].
+  /// Whether capture is active.
   bool get enabled => captureEnabled && (!kDebugMode || captureInDebugMode);
 
   const PixeltraceCaptureConfig({
