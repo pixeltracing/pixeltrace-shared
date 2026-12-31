@@ -20,6 +20,13 @@ The media coordination layer consists of the services responsible for:
 
 ### `pixeltrace.mgmt`: the management layer
 
+### `pixeltrace.recording`: the files of a recording
+
+The formats of the files written beside a session's video. Customers decode
+these from their own buckets, so this namespace is public: it lives in its own
+Buf module under [`public/`](./public/), and must not import any other
+namespace here.
+
 ### Support / common
 
 These are cross-cutting definitions used from multiple layers.

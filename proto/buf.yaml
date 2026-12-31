@@ -3,6 +3,10 @@
 version: v2
 modules:
   - path: .
+    excludes:
+      - public
+  # Long-lived public-facing protos storing serialized session data.
+  - path: public
 deps:
   - buf.build/googleapis/googleapis
 lint:

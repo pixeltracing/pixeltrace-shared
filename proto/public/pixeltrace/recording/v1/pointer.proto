@@ -1,0 +1,28 @@
+syntax = "proto3";
+package pixeltrace.recording.v1;
+
+// Pointer data of one session, stored as along with the session's video.
+message PointerSamples {
+  // Where the pointer was, in time order.
+  PointSeries location = 1;
+
+  // Where a pointer went down and up. The two are not paired: a press can end
+  // with no up (e.g. capture stopped while it was held).
+  PointSeries down = 2;
+  PointSeries up = 3;
+
+  // When the pointer left the captured view, as ms from the start of the
+  // recording. It is not on screen again until the next location.
+  repeated uint32 exit_at_ms = 4;
+}
+
+// Timed positions, in columns: point i is (at_ms[i], x[i], y[i]), and the
+// three have the same length.
+//
+// `at_ms` is ms from the start of the recording, in increasing order. `x` and
+// `y` run from 0 to 1 across the video frame, from its top left corner.
+message PointSeries {
+  repeated uint32 at_ms = 1;
+  repeated float x = 2;
+  repeated float y = 3;
+}

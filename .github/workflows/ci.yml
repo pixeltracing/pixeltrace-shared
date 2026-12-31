@@ -39,6 +39,10 @@ jobs:
       - name: Lint
         run: buf lint proto
 
+      - name: Public module imports nothing internal
+        working-directory: proto/public
+        run: buf build . --config '{"version":"v2","modules":[{"path":"."}]}'
+
       # A wire-incompatible change to a message (reused field number, changed
       # type, etc) should fail CI.
       - name: Breaking-change check
