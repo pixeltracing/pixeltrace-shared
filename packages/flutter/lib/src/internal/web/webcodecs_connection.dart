@@ -60,7 +60,7 @@ class WebcodecsConnection implements PixeltraceConnection {
   FramePump? _pump;
   CaptureWorker? _worker;
   int _fps = 0;
-  Duration _maskTrail = kDefaultMaskTrail;
+  PixeltraceMaskConfig _maskConfig = const PixeltraceMaskConfig();
 
   /// The session being recorded, or the last one recorded if [_ended].
   SessionId? _sessionId;
@@ -141,7 +141,7 @@ class WebcodecsConnection implements PixeltraceConnection {
 
     try {
       _fps = _fpsOf(source);
-      _maskTrail = _maskTrailOf(source);
+      _maskConfig = _maskConfigOf(source);
       _startSession(response.uploadUrl);
       _startPump(source);
     } catch (_) {
@@ -169,7 +169,7 @@ class WebcodecsConnection implements PixeltraceConnection {
 
     _stopPump();
     _fps = _fpsOf(source);
-    _maskTrail = _maskTrailOf(source);
+    _maskConfig = _maskConfigOf(source);
 
     // Unlike a first connect, a failure here must not finalize: it is the
     // recording being rejoined, and _sessionId still names it, so the caller
@@ -210,9 +210,9 @@ class WebcodecsConnection implements PixeltraceConnection {
     // A capture-config change arrives as a swap too, so the ceiling rides along
     // with the canvas.
     _fps = _fpsOf(source);
-    _maskTrail = _maskTrailOf(source);
+    _maskConfig = _maskConfigOf(source);
     _pump?.fps = _fps;
-    _pump?.maskTrail = _maskTrail;
+    _pump?.maskConfig = _maskConfig;
   }
 
   @override
@@ -407,7 +407,7 @@ class WebcodecsConnection implements PixeltraceConnection {
       sink: sink,
     );
     pump.fps = _fps;
-    pump.maskTrail = _maskTrail;
+    pump.maskConfig = _maskConfig;
     pump.start();
   }
 
@@ -456,6 +456,8 @@ class WebcodecsConnection implements PixeltraceConnection {
   static int _fpsOf(PixeltraceVideoSource source) =>
       source is WebVideoSource ? source.fps : 0;
 
-  static Duration _maskTrailOf(PixeltraceVideoSource source) =>
-      source is WebVideoSource ? source.maskConfig.trail : kDefaultMaskTrail;
+  static PixeltraceMaskConfig _maskConfigOf(PixeltraceVideoSource source) =>
+      source is WebVideoSource
+      ? source.maskConfig
+      : const PixeltraceMaskConfig();
 }

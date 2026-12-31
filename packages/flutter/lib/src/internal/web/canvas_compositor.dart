@@ -106,21 +106,55 @@ class CanvasCompositor {
     final rgb = mask.color.toARGB32() & 0xFFFFFF;
     _ctx.fillStyle = '#${rgb.toRadixString(16).padLeft(6, '0')}'.toJS;
 
-    if (mask.b == 0 && mask.c == 0 && mask.a > 0 && mask.d > 0) {
-      final cover = coverInFit(
+    // Rounded outward like the mask itself: the pixel a clip edge falls in
+    // holds some of what the mask is there to cover.
+    FitRect? clip;
+    if (mask.clip case final rect?) {
+      clip = coverInFit(
         fit,
         srcWidth: srcWidth,
         srcHeight: srcHeight,
-        left: mask.a * shape.left + mask.e,
-        top: mask.d * shape.top + mask.f,
-        right: mask.a * shape.right + mask.e,
-        bottom: mask.d * shape.bottom + mask.f,
+        left: rect.left,
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
       );
-      if (shape.isRect) {
-        _ctx.fillRect(cover.left, cover.top, cover.width, cover.height);
+      if (clip.isEmpty) {
         return;
       }
+    }
+
+    final upright = mask.b == 0 && mask.c == 0 && mask.a > 0 && mask.d > 0;
+    final cover = upright
+        ? coverInFit(
+            fit,
+            srcWidth: srcWidth,
+            srcHeight: srcHeight,
+            left: mask.a * shape.left + mask.e,
+            top: mask.d * shape.top + mask.f,
+            right: mask.a * shape.right + mask.e,
+            bottom: mask.d * shape.bottom + mask.f,
+          )
+        : null;
+
+    if (cover != null && shape.isRect) {
+      final rect = clip == null ? cover : cover.intersect(clip);
+      if (!rect.isEmpty) {
+        _ctx.fillRect(rect.left, rect.top, rect.width, rect.height);
+      }
+      return;
+    }
+
+    // A 2D context has no way to lift a clip but to restore the state from
+    // before it.
+    if (clip != null) {
+      _ctx.save();
       _ctx.beginPath();
+      _ctx.rect(clip.left, clip.top, clip.width, clip.height);
+      _ctx.clip();
+    }
+    _ctx.beginPath();
+    if (cover != null) {
       _ctx.roundRect(
         cover.left,
         cover.top,
@@ -128,30 +162,30 @@ class CanvasCompositor {
         cover.height,
         _radii(shape, mask.a * scaleX, mask.d * scaleY),
       );
-      _ctx.fill();
-      return;
+    } else {
+      // Rotated, skewed or mirrored: its edges fall where they fall, with no
+      // rounding out to whole pixels.
+      _ctx.setTransform(
+        (mask.a * scaleX).toJS,
+        mask.b * scaleY,
+        mask.c * scaleX,
+        mask.d * scaleY,
+        mask.e * scaleX + fit.left,
+        mask.f * scaleY + fit.top,
+      );
+      _ctx.roundRect(
+        shape.left,
+        shape.top,
+        shape.width,
+        shape.height,
+        _radii(shape, 1, 1),
+      );
+      _ctx.resetTransform();
     }
-
-    // Rotated, skewed or mirrored: its edges fall where they fall, with no
-    // rounding out to whole pixels.
-    _ctx.setTransform(
-      (mask.a * scaleX).toJS,
-      mask.b * scaleY,
-      mask.c * scaleX,
-      mask.d * scaleY,
-      mask.e * scaleX + fit.left,
-      mask.f * scaleY + fit.top,
-    );
-    _ctx.beginPath();
-    _ctx.roundRect(
-      shape.left,
-      shape.top,
-      shape.width,
-      shape.height,
-      _radii(shape, 1, 1),
-    );
-    _ctx.resetTransform();
     _ctx.fill();
+    if (clip != null) {
+      _ctx.restore();
+    }
   }
 
   static JSAny _radii(RRect shape, double scaleX, double scaleY) => [

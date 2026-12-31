@@ -23,6 +23,14 @@ class FitRect {
 
   bool get isEmpty => width <= 0 || height <= 0;
 
+  FitRect intersect(FitRect other) {
+    final l = math.max(left, other.left);
+    final t = math.max(top, other.top);
+    final r = math.min(left + width, other.left + other.width);
+    final b = math.min(top + height, other.top + other.height);
+    return FitRect(left: l, top: t, width: r - l, height: b - t);
+  }
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||

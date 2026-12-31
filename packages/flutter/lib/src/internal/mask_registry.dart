@@ -17,9 +17,12 @@ class MaskRegistry {
   void remove(RenderPixeltraceMask mask) => _masks.remove(mask);
 
   /// Appends to [into] the outline of every mask that is on screen.
-  void collect(List<MaskOutline> into) {
+  /// [clipToVisible] applies to the masks that do not say for themselves.
+  void collect(List<MaskOutline> into, {bool clipToVisible = true}) {
     for (final mask in _masks) {
-      final outline = mask.paintedOutline;
+      final outline = mask.paintedOutline(
+        clipToVisible: mask.clipToVisible ?? clipToVisible,
+      );
       if (outline != null) {
         into.add(outline);
       }
@@ -32,15 +35,20 @@ class MaskRegistry {
 /// its view. The six numbers are
 /// named and ordered as a canvas 2D transform's are, so (x, y) lands at
 /// (a*x + c*y + e, b*x + d*y + f).
+///
+/// [clip], in the same physical pixels, is where the mask stops being visible.
+/// It is null unless it actually cuts into the mask.
 @immutable
 class MaskOutline {
   final RRect shape;
   final double a, b, c, d, e, f;
   final Color color;
+  final Rect? clip;
 
   const MaskOutline(
     this.shape, {
     this.color = kDefaultMaskColor,
+    this.clip,
     this.a = 1,
     this.b = 0,
     this.c = 0,
@@ -50,14 +58,19 @@ class MaskOutline {
   });
 
   /// A plain rectangle already in physical pixels.
-  MaskOutline.rect(Rect rect, {Color color = kDefaultMaskColor})
-    : this(RRect.fromRectAndRadius(rect, Radius.zero), color: color);
+  MaskOutline.rect(Rect rect, {Color color = kDefaultMaskColor, Rect? clip})
+    : this(
+        RRect.fromRectAndRadius(rect, Radius.zero),
+        color: color,
+        clip: clip,
+      );
 
   @override
   bool operator ==(Object other) =>
       other is MaskOutline &&
       shape == other.shape &&
       color == other.color &&
+      clip == other.clip &&
       a == other.a &&
       b == other.b &&
       c == other.c &&
@@ -66,10 +79,11 @@ class MaskOutline {
       f == other.f;
 
   @override
-  int get hashCode => Object.hash(shape, color, a, b, c, d, e, f);
+  int get hashCode => Object.hash(shape, color, clip, a, b, c, d, e, f);
 
   @override
-  String toString() => 'MaskOutline($shape, $color, $a, $b, $c, $d, $e, $f)';
+  String toString() =>
+      'MaskOutline($shape, $color, clip $clip, $a, $b, $c, $d, $e, $f)';
 }
 
 /// Where the masks have been recently.
@@ -83,6 +97,10 @@ class MaskHistory {
   /// How far back [recent] reaches.
   Duration window;
 
+  /// Whether masks that do not say for themselves are clipped to what is
+  /// visible of them.
+  bool clipToVisible = true;
+
   final _frames = Queue<({double atMs, List<MaskOutline> outlines})>();
 
   MaskHistory({MaskRegistry? registry, this.window = kDefaultMaskTrail})
@@ -93,7 +111,7 @@ class MaskHistory {
   void snapshot(double nowMs) {
     _prune(nowMs);
     final outlines = <MaskOutline>[];
-    _registry.collect(outlines);
+    _registry.collect(outlines, clipToVisible: clipToVisible);
     _frames.add((atMs: nowMs, outlines: outlines));
   }
 
@@ -120,13 +138,25 @@ class RenderPixeltraceMask extends RenderProxyBox {
   // collected after a frame, and the rebuild that changes one is a frame.
   PixeltraceMaskShape shape;
   Color color;
+  bool? clipToVisible;
+
+  EdgeInsets get inflate => _inflate;
+  EdgeInsets _inflate;
+  set inflate(EdgeInsets value) {
+    assert(value.isNonNegative, 'a mask cannot cover less than its child');
+    _inflate = value;
+  }
 
   RenderPixeltraceMask({
     MaskRegistry? registry,
     this.shape = const PixeltraceRectangleMaskShape(),
     this.color = kDefaultMaskColor,
+    EdgeInsets inflate = EdgeInsets.zero,
+    this.clipToVisible,
     RenderBox? child,
-  }) : _registry = registry ?? MaskRegistry.instance,
+  }) : assert(inflate.isNonNegative, 'a mask cannot cover less than its child'),
+       _inflate = inflate,
+       _registry = registry ?? MaskRegistry.instance,
        super(child);
 
   @override
@@ -154,7 +184,8 @@ class RenderPixeltraceMask extends RenderProxyBox {
   }
 
   /// Where this mask is, or null if it was not painted in the latest frame.
-  MaskOutline? get paintedOutline {
+  /// With [clipToVisible], that includes being clipped away entirely.
+  MaskOutline? paintedOutline({required bool clipToVisible}) {
     final layer = this.layer;
     final root = owner?.rootNode;
     if (layer == null || !layer.attached || root is! RenderView) {
@@ -163,26 +194,65 @@ class RenderPixeltraceMask extends RenderProxyBox {
     if (size.isEmpty) {
       return null;
     }
-    final transform = getTransformTo(null);
+    // The shape is fitted after inflating, so a rectangle keeps square corners
+    // and a stadium stays a stadium.
+    final box = inflate.inflateRect(Offset.zero & size);
+
+    final path = <RenderObject>[this];
+    for (var node = parent; node != null; node = node.parent) {
+      path.add(node);
+    }
+    // One walk down from the root yields both the transform, as
+    // getTransformTo(null) would (it too leaves out the root's own), and the
+    // intersection of every ancestor's clip. A clip that is not a rectangle,
+    // or not upright, counts as its bounding box, which only ever masks more.
+    final transform = Matrix4.identity();
+    var visible = clipToVisible ? Offset.zero & root.size : null;
+    for (var i = path.length - 1; i > 0; i--) {
+      final ancestor = path[i];
+      final child = path[i - 1];
+      if (visible != null) {
+        final clip = ancestor.describeApproximatePaintClip(child);
+        if (clip != null) {
+          visible = visible.intersect(
+            MatrixUtils.transformRect(transform, clip),
+          );
+        }
+      }
+      if (i < path.length - 1) {
+        ancestor.applyPaintTransform(child, transform);
+      }
+    }
+
     final ratio = root.configuration.devicePixelRatio;
+    Rect physical(Rect logical) => Rect.fromLTRB(
+      logical.left * ratio,
+      logical.top * ratio,
+      logical.right * ratio,
+      logical.bottom * ratio,
+    );
+
+    final bounds = MatrixUtils.transformRect(transform, box);
+    Rect? clip;
+    if (visible != null) {
+      if (!visible.overlaps(bounds)) {
+        return null;
+      }
+      if (visible.intersect(bounds) != bounds) {
+        clip = physical(visible);
+      }
+    }
+
     final m = transform.storage;
     // Perspective is not affine, so the shape cannot be carried through it.
     // The bounding box of the projected child covers it instead.
     if (m[3] != 0 || m[7] != 0 || m[15] != 1) {
-      final logical = MatrixUtils.transformRect(transform, Offset.zero & size);
-      return MaskOutline.rect(
-        Rect.fromLTRB(
-          logical.left * ratio,
-          logical.top * ratio,
-          logical.right * ratio,
-          logical.bottom * ratio,
-        ),
-        color: color,
-      );
+      return MaskOutline.rect(physical(bounds), color: color, clip: clip);
     }
     return MaskOutline(
-      maskShapeOutline(shape, size),
+      maskShapeOutline(shape, box),
       color: color,
+      clip: clip,
       a: m[0] * ratio,
       b: m[1] * ratio,
       c: m[4] * ratio,

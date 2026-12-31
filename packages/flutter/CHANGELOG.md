@@ -5,7 +5,10 @@
 - Add `PixeltraceMask.shape`, to mask a rounded rectangle or a pill instead of
   the child's whole box.
 - Add `PixeltraceMask.color` to choose the fill.
-- A rotated or skewed mask now covers the child itself, not its bounding box.
+- Add `PixeltraceMask.inflate`.
+- Add clip handling, disable with `PixeltraceMaskConfig.clipToVisible` or
+  `PixeltraceMask.clipToVisible`.
+- A rotated child now displays a rotated mask, not the AABB.
 
 ## 0.0.5
 

@@ -68,15 +68,32 @@ class PixeltraceMaskConfig {
   /// The default may change between releases.
   final Duration trail;
 
-  const PixeltraceMaskConfig({this.trail = kDefaultMaskTrail});
+  /// Whether a mask covers only the part of itself that is on screen.
+  ///
+  /// When true (the default), a mask is cut off where something above it in
+  /// the widget tree clips it: a masked row scrolled halfway out of a list
+  /// stops at the edge of the list, and does not cover what is next to it.
+  /// When false, every mask covers its whole area regardless.
+  ///
+  /// This goes by the clips that widgets report, so turn it off if masked
+  /// content shows where a custom widget claims to clip and does not.
+  /// `PixeltraceMask.clipToVisible` overrides this for one mask.
+  final bool clipToVisible;
+
+  const PixeltraceMaskConfig({
+    this.trail = kDefaultMaskTrail,
+    this.clipToVisible = true,
+  });
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is PixeltraceMaskConfig && trail == other.trail;
+      other is PixeltraceMaskConfig &&
+          trail == other.trail &&
+          clipToVisible == other.clipToVisible;
 
   @override
-  int get hashCode => trail.hashCode;
+  int get hashCode => Object.hash(trail, clipToVisible);
 }
 
 class PixeltraceCaptureConfig {

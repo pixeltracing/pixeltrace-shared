@@ -29,9 +29,11 @@ Widget _at(
   double top, {
   Widget Function(Widget)? wrap,
   PixeltraceMaskShape shape = const PixeltraceRectangleMaskShape(),
+  EdgeInsets inflate = EdgeInsets.zero,
 }) {
   final mask = PixeltraceMask(
     shape: shape,
+    inflate: inflate,
     child: const SizedBox(width: 100, height: 40),
   );
   return Directionality(
@@ -140,6 +142,34 @@ void main() {
     expect(_collect().single.color, const Color(0xFF204060));
   });
 
+  testWidgets('an inflated mask reaches past its child by each side\'s '
+      'amount, where the child stays put', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      _at(10, 20, inflate: const EdgeInsets.fromLTRB(1, 2, 3, 4)),
+    );
+
+    final outline = _collect().single;
+    expect(outline.shape.outerRect, const Rect.fromLTRB(-1, -2, 103, 44));
+    expect(outline.shape.isRect, isTrue);
+    expect((outline.e, outline.f), (10, 20));
+  });
+
+  testWidgets('a shape is fitted to the inflated box', (tester) async {
+    await tester.pumpWidget(
+      _at(
+        10,
+        20,
+        shape: const PixeltraceStadiumMaskShape(),
+        inflate: const EdgeInsets.all(5),
+      ),
+    );
+
+    expect(_collect().single.shape.tlRadius, const Radius.circular(25));
+  });
+
   testWidgets('a mask picks up a changed shape', (tester) async {
     await tester.pumpWidget(_at(10, 20));
     await tester.pumpWidget(
@@ -200,6 +230,149 @@ void main() {
     expect(outline.shape.left, moreOrLessEquals(10));
     expect(outline.shape.top, lessThanOrEqualTo(20));
     expect(outline.shape.bottom, greaterThanOrEqualTo(60));
+  });
+
+  group('clipping to what is visible', () {
+    // A 100 x 40 mask whose top left is at [left], [top], inside a 200 x 100
+    // clip at the origin.
+    Widget clipped(double left, double top, {bool? clipToVisible}) =>
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: ClipRect(
+              child: SizedBox(
+                width: 200,
+                height: 100,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned(
+                      left: left,
+                      top: top,
+                      child: PixeltraceMask(
+                        clipToVisible: clipToVisible,
+                        child: const SizedBox(width: 100, height: 40),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+    List<MaskOutline> collect({bool clipToVisible = true}) {
+      final outlines = <MaskOutline>[];
+      MaskRegistry.instance.collect(outlines, clipToVisible: clipToVisible);
+      return outlines;
+    }
+
+    setUp(() {
+      final view =
+          TestWidgetsFlutterBinding.instance.platformDispatcher.views.single;
+      view.devicePixelRatio = 2;
+      addTearDown(view.reset);
+    });
+
+    testWidgets('a mask wholly inside a clip reports none', (tester) async {
+      await tester.pumpWidget(clipped(10, 20));
+
+      expect(collect(), [_boxAt(20, 40, ratio: 2)]);
+    });
+
+    testWidgets('a mask cut by a clip reports it in physical pixels', (
+      tester,
+    ) async {
+      await tester.pumpWidget(clipped(150, 80));
+
+      final outline = collect().single;
+      expect(outline.clip, const Rect.fromLTWH(0, 0, 400, 200));
+      expect((outline.e, outline.f), (300, 160));
+    });
+
+    testWidgets('a mask clipped away entirely reports nothing', (tester) async {
+      await tester.pumpWidget(clipped(250, 20));
+
+      expect(collect(), isEmpty);
+    });
+
+    testWidgets('a mask off the edge of the view is cut by the view', (
+      tester,
+    ) async {
+      final view = tester.view.physicalSize;
+      await tester.pumpWidget(_at(view.width / 2 - 50, 20));
+
+      expect(collect().single.clip, Offset.zero & view);
+    });
+
+    testWidgets('an inflated mask is cut where its inflation is', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_at(0, 20, inflate: const EdgeInsets.all(5)));
+
+      expect(collect().single.clip, isNotNull);
+    });
+
+    testWidgets('with clipping off, a mask reports no clip and is never '
+        'clipped away', (tester) async {
+      await tester.pumpWidget(clipped(150, 80));
+      expect(collect(clipToVisible: false).single.clip, isNull);
+
+      await tester.pumpWidget(clipped(250, 20));
+      expect(collect(clipToVisible: false).single.clip, isNull);
+    });
+
+    testWidgets('a mask that says for itself overrides the default', (
+      tester,
+    ) async {
+      await tester.pumpWidget(clipped(150, 80, clipToVisible: false));
+      expect(collect().single.clip, isNull);
+
+      await tester.pumpWidget(clipped(150, 80, clipToVisible: true));
+      expect(collect(clipToVisible: false).single.clip, isNotNull);
+    });
+
+    testWidgets('a row scrolled partly out of a list is cut by the list', (
+      tester,
+    ) async {
+      final controller = ScrollController(initialScrollOffset: 20);
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 200,
+              height: 100,
+              child: ListView(
+                controller: controller,
+                children: const [
+                  PixeltraceMask(child: SizedBox(height: 40)),
+                  SizedBox(height: 400),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final outline = collect().single;
+      expect(outline.f, -40);
+      expect(outline.clip, const Rect.fromLTWH(0, 0, 400, 200));
+    });
+
+    testWidgets('history clips by its own setting', (tester) async {
+      await tester.pumpWidget(clipped(150, 80));
+      final history = MaskHistory()..snapshot(0);
+      expect(history.recent(0).single.clip, isNotNull);
+
+      history
+        ..clipToVisible = false
+        ..snapshot(1);
+      expect(history.recent(1).map((o) => o.clip), contains(null));
+    });
   });
 
   testWidgets('a mask that is removed stops reporting', (tester) async {

@@ -35,11 +35,9 @@ final class PixeltraceStadiumMaskShape extends PixeltraceMaskShape {
   const PixeltraceStadiumMaskShape();
 }
 
-/// [shape] fitted to a box of [size] with its top left at the origin. Every
-/// shape is some rounded rectangle, which is what lets the compositor draw
-/// them all one way.
-RRect maskShapeOutline(PixeltraceMaskShape shape, Size size) {
-  final rect = Offset.zero & size;
+/// [shape] fitted to [rect]. Every shape is some rounded rectangle, which is
+/// what lets the compositor draw them all one way.
+RRect maskShapeOutline(PixeltraceMaskShape shape, Rect rect) {
   return switch (shape) {
     PixeltraceRectangleMaskShape() => RRect.fromRectAndRadius(
       rect,
@@ -49,7 +47,7 @@ RRect maskShapeOutline(PixeltraceMaskShape shape, Size size) {
       borderRadius.toRRect(rect).scaleRadii(),
     PixeltraceStadiumMaskShape() => RRect.fromRectAndRadius(
       rect,
-      Radius.circular(size.shortestSide / 2),
+      Radius.circular(rect.shortestSide / 2),
     ),
   };
 }

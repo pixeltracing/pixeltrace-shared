@@ -74,14 +74,12 @@ class _CounterPageState extends State<CounterPage> {
             children: [
               Text('Card number: '),
               // A rounded mask leaves the corners of the child's box
-              // showing, so the padding keeps the text out of them.
+              // showing, so it is inflated to keep the text out of them.
               PixeltraceMask(
                 shape: PixeltraceStadiumMaskShape(),
                 color: _kMaskColor,
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                  child: Text('4242 4242 4242 4242'),
-                ),
+                inflate: EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                child: Text('4242 4242 4242 4242'),
               ),
             ],
           ),
@@ -100,10 +98,8 @@ class _CounterPageState extends State<CounterPage> {
                     child: PixeltraceMask(
                       shape: PixeltraceStadiumMaskShape(),
                       color: _kMaskColor,
-                      child: Padding(
-                        padding: EdgeInsets.all(5),
-                        child: CircularProgressIndicator(),
-                      ),
+                      inflate: EdgeInsets.all(5),
+                      child: CircularProgressIndicator(),
                     ),
                   )
                 : null,
@@ -148,20 +144,13 @@ class _Row extends StatelessWidget {
       subtitle: masked
           ? Align(
               alignment: Alignment.centerLeft,
-              // Shifted back by the padding, so the email lines up with the
-              // rows that are not masked.
-              child: Transform.translate(
-                offset: const Offset(-6, 0),
-                child: PixeltraceMask(
-                  shape: const PixeltraceRoundedMaskShape(
-                    BorderRadius.all(Radius.circular(6)),
-                  ),
-                  color: _kMaskColor,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: email,
-                  ),
+              child: PixeltraceMask(
+                shape: const PixeltraceRoundedMaskShape(
+                  BorderRadius.all(Radius.circular(6)),
                 ),
+                color: _kMaskColor,
+                inflate: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                child: email,
               ),
             )
           : email,

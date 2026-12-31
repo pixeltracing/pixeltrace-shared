@@ -275,4 +275,54 @@ void main() {
       expect(isMasked(other), isTrue, reason: '$other');
     },
   );
+
+  test('a clipped rectangular mask stops at its clip', () async {
+    compositor.source = _filledCanvas(_kEncodeWidth, _kEncodeHeight);
+
+    final frame = compositor.composite(
+      1000,
+      masks: [
+        MaskOutline.rect(
+          const Rect.fromLTWH(100, 50, 60, 40),
+          clip: const Rect.fromLTWH(0, 70, 320, 110),
+        ),
+      ],
+    )!;
+    addTearDown(() => frame.close());
+    final rgba = await readRgba(frame);
+
+    Rgba at(int x, int y) => pixelAt(rgba, _kEncodeWidth, x, y);
+    expect(isMasked(at(130, 72)), isTrue);
+    expect(isMasked(at(130, 88)), isTrue);
+    expect(isContent(at(130, 67)), isTrue, reason: 'masked outside its clip');
+  });
+
+  test('a clipped rounded mask stops at its clip, and the clip is lifted '
+      'for the next mask', () async {
+    compositor.source = _filledCanvas(_kEncodeWidth, _kEncodeHeight);
+
+    final pill = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(0, 0, 60, 40),
+      const Radius.circular(20),
+    );
+    final frame = compositor.composite(
+      1000,
+      masks: [
+        MaskOutline(
+          pill,
+          clip: const Rect.fromLTWH(0, 70, 320, 110),
+          e: 100,
+          f: 50,
+        ),
+        MaskOutline(pill, e: 200, f: 50),
+      ],
+    )!;
+    addTearDown(() => frame.close());
+    final rgba = await readRgba(frame);
+
+    Rgba at(int x, int y) => pixelAt(rgba, _kEncodeWidth, x, y);
+    expect(isMasked(at(130, 72)), isTrue);
+    expect(isContent(at(130, 60)), isTrue, reason: 'masked outside its clip');
+    expect(isMasked(at(230, 60)), isTrue, reason: 'clip outlived its mask');
+  });
 }

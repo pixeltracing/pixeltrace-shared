@@ -3,6 +3,7 @@ import 'dart:js_interop';
 import 'package:flutter/scheduler.dart';
 import 'package:web/web.dart' as web;
 
+import '../config.dart';
 import '../errors.dart';
 import '../frame_pacer.dart';
 import '../mask_registry.dart';
@@ -36,8 +37,10 @@ class FramePump {
   /// less means no ceiling.
   int fps;
 
-  Duration get maskTrail => _masks.window;
-  set maskTrail(Duration value) => _masks.window = value;
+  set maskConfig(PixeltraceMaskConfig value) {
+    _masks.window = value.trail;
+    _masks.clipToVisible = value.clipToVisible;
+  }
 
   final CanvasCompositor compositor;
 
