@@ -165,4 +165,34 @@ void main() {
       expect(cover, FitRect.empty);
     });
   });
+
+  group('pointInFit', () {
+    // A 4:3 source in a 16:9 frame: bars of 160 on the left and right.
+    final fit = letterboxFit(
+      srcWidth: 800,
+      srcHeight: 600,
+      dstWidth: 1280,
+      dstHeight: 720,
+    );
+    ({double x, double y, bool inside}) at(double x, double y) => pointInFit(
+      fit,
+      srcWidth: 800,
+      srcHeight: 600,
+      dstWidth: 1280,
+      dstHeight: 720,
+      x: x,
+      y: y,
+    );
+
+    test('places a source point between the letterbox bars', () {
+      expect(at(0, 0), (x: 0.125, y: 0, inside: true));
+      expect(at(400, 300), (x: 0.5, y: 0.5, inside: true));
+      expect(at(800, 600), (x: 0.875, y: 1, inside: true));
+    });
+
+    test('moves a point off the source to its nearest edge', () {
+      expect(at(-50, 300), (x: 0.125, y: 0.5, inside: false));
+      expect(at(400, 700), (x: 0.5, y: 1, inside: false));
+    });
+  });
 }

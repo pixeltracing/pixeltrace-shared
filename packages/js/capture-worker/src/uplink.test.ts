@@ -50,7 +50,15 @@ class FakeSocket {
 const kInit: Init = { data: new Uint8Array([1]), codecs: "avc1.42001f", width: 1280, height: 720 };
 
 function fragment(sequence: number, bytes = 4): Fragment {
-  return { sequence, keyframe: sequence === 1, durationMs: 2000, data: new Uint8Array(bytes), chunks: [] };
+  return {
+    sequence,
+    keyframe: sequence === 1,
+    startMs: sequence * 2000,
+    durationMs: 2000,
+    data: new Uint8Array(bytes),
+    chunks: [],
+    events: [{ atMs: 5, kind: { case: "exit", value: {} } }],
+  };
 }
 
 function harness() {
@@ -98,6 +106,11 @@ describe("Uplink", () => {
       [0, 3, true, 2000],
       [1, 3, false, 0],
       [2, 3, false, 0],
+    ]);
+    expect(parts.map((p) => [p.events.length, p.startMs])).toEqual([
+      [1, 2000n],
+      [0, 0n],
+      [0, 0n],
     ]);
     expect(parts.reduce((n, p) => n + p.data.length, 0)).toBe((900 << 10) * 2 + 1);
   });

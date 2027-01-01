@@ -79,6 +79,22 @@ web.HTMLCanvasElement? findFlutterCanvas() {
       _asCanvas(doc.querySelector('flutter-view canvas'));
 }
 
+/// The `flutter-view` element [canvas] is drawn in, which is where Flutter
+/// itself listens for the pointer leaving. Falls back to the document's root.
+web.Element? flutterViewOf(web.HTMLCanvasElement canvas) {
+  web.Node? node = canvas;
+  while (node != null) {
+    if (node.isA<web.Element>() &&
+        (node as web.Element).localName == 'flutter-view') {
+      return node;
+    }
+    node = node.isA<web.ShadowRoot>()
+        ? (node as web.ShadowRoot).host
+        : node.parentNode;
+  }
+  return web.document.documentElement;
+}
+
 /// Invokes [onMutation] whenever the DOM changes in a way that can make the
 /// <canvas> move or be replaced. The caller must [MutationObserver.disconnect]
 /// the returned observer when done.

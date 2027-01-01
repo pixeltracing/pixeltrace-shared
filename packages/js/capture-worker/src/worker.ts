@@ -3,7 +3,8 @@ import {
   EndOfUpload_Reason,
   KeyframeRequest_Reason,
 } from "@pixeltrace/schema/pixeltrace/coord/v1/upload_pb.js";
-import { Fragmenter, kFragmentUs } from "./fragmenter.js";
+import { EventQueue, type PointerKind } from "./events.js";
+import { Fragmenter, kFragmentUs, type Fragment } from "./fragmenter.js";
 import { initSegment } from "./mp4.js";
 import { Uplink, type DownReason, type Init } from "./uplink.js";
 
@@ -40,6 +41,8 @@ type Message =
   | StartMessage
   | { type: "connect"; uploadUrl: string }
   | { type: "frame"; frame: VideoFrame }
+  /** `atMs` is the page's `performance.now()` when it happened. */
+  | { type: "pointer"; kind: PointerKind; atMs: number; x: number; y: number }
   | { type: "pause" }
   | { type: "end"; immediate?: boolean };
 
@@ -50,6 +53,7 @@ function post(message: object): void {
 /** One upload session's encoder, timeline and socket. */
 class Capture {
   private readonly fragmenter = new Fragmenter();
+  private readonly events = new EventQueue();
   private readonly uplink: Uplink;
   private encoder?: VideoEncoder;
   private init?: Init;
@@ -170,6 +174,13 @@ class Capture {
       return;
     }
     this.encode(frame.timestamp, false);
+  }
+
+  onPointer(kind: PointerKind, atMs: number, x: number, y: number): void {
+    if (this.paused || this.ended) {
+      return;
+    }
+    this.events.push({ clockUs: Math.round(atMs * 1000), kind, x, y });
   }
 
   /**
@@ -371,8 +382,17 @@ class Capture {
     this.fragmenter.spanUs = this.watched ? kWatchedFragmentUs : kFragmentUs;
     const fragment = this.fragmenter.push({ ptsUs, data, keyframe }, tick);
     if (fragment) {
-      this.uplink.push(fragment, this.init);
+      this.ship(fragment, this.init);
     }
+  }
+
+  private ship(fragment: Fragment, init: Init): void {
+    fragment.events = this.events.take(
+      this.offsetUs,
+      fragment.startMs,
+      this.fragmenter.endUs,
+    );
+    this.uplink.push(fragment, init);
   }
 
   /** Emits everything encoded so far and leaves the timeline ready to resume. */
@@ -390,8 +410,10 @@ class Capture {
     );
     const fragment = this.fragmenter.close(endUs);
     if (fragment && this.init) {
-      this.uplink.push(fragment, this.init);
+      this.ship(fragment, this.init);
     }
+    // The timeline stops here, so nothing later could carry what is left.
+    this.events.clear();
     this.lastPtsUs = endUs - kMinStepUs;
     this.rebase = true;
     this.settled = true;
@@ -486,6 +508,9 @@ self.onmessage = (e: MessageEvent<Message>) => {
       } else {
         m.frame.close();
       }
+      return;
+    case "pointer":
+      capture?.onPointer(m.kind, m.atMs, m.x, m.y);
       return;
     case "pause":
       void capture?.pause();

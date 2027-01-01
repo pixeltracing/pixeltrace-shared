@@ -104,6 +104,14 @@ class CaptureWorker {
     );
   }
 
+  /// Something the pointer did, at [atMs] on the page's `performance.now()`
+  /// clock. [kind] is one of the worker's pointer kinds.
+  void pointer(String kind, double atMs, double x, double y) {
+    _worker.postMessage(
+      _Message(type: 'pointer', kind: kind, atMs: atMs, x: x, y: y),
+    );
+  }
+
   /// Flushes and lets go of the socket, leaving the session open to resume.
   void pause() {
     _worker.postMessage(_Message(type: 'pause'));
@@ -142,6 +150,10 @@ extension type _Message._(JSObject _) implements JSObject {
     double timeOrigin,
     web.VideoFrame frame,
     bool immediate,
+    String kind,
+    double atMs,
+    double x,
+    double y,
   });
 }
 

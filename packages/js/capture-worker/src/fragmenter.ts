@@ -1,3 +1,4 @@
+import type { FragmentEvent } from "./events.js";
 import { mediaFragment, toTimescale } from "./mp4.js";
 
 export const kFragmentUs = 2_000_000;
@@ -11,9 +12,13 @@ export interface EncodedChunk {
 export interface Fragment {
   sequence: number;
   keyframe: boolean;
+  /** Where it starts in media time, in ms. */
+  startMs: number;
   durationMs: number;
   data: Uint8Array;
   chunks: { offsetMs: number; bytes: number; keyframe: boolean }[];
+  /** Left empty here; whoever holds the events fills it. */
+  events: FragmentEvent[];
 }
 
 function ms(us: number): number {
@@ -70,6 +75,7 @@ export class Fragmenter {
     return {
       sequence: this.sequence,
       keyframe: chunks[0]!.keyframe,
+      startMs: ms(startUs),
       durationMs: ms(endUs) - ms(startUs),
       data: mediaFragment(
         this.sequence,
@@ -85,6 +91,7 @@ export class Fragmenter {
         bytes: c.data.length,
         keyframe: c.keyframe,
       })),
+      events: [],
     };
   }
 }

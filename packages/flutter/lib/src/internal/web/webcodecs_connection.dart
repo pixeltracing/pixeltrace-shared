@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:js_interop';
+import 'dart:ui' show Offset;
 
 import 'package:pixeltrace_proto/pixeltrace/coord/v1/session.pb.dart';
 import 'package:pixeltrace_proto/pixeltrace/types/v1/types.pb.dart';
@@ -9,6 +10,8 @@ import '../../video_source.dart';
 import '../config.dart';
 import '../connection.dart';
 import '../errors.dart';
+import '../fit.dart';
+import '../pointer_recorder.dart';
 import 'canvas_compositor.dart';
 import 'capture_worker.dart';
 import 'frame_pump.dart';
@@ -59,6 +62,11 @@ class WebcodecsConnection implements PixeltraceConnection {
   CanvasCompositor? _compositor;
   FramePump? _pump;
   CaptureWorker? _worker;
+  late final _pointer = PointerRecorder(
+    locate: _locate,
+    nowMs: () => web.window.performance.now(),
+    onEvent: _onPointer,
+  );
   int _fps = 0;
   PixeltraceMaskConfig _maskConfig = const PixeltraceMaskConfig();
 
@@ -76,6 +84,14 @@ class WebcodecsConnection implements PixeltraceConnection {
   /// dispatcher treats as a pause, so no unload ever reaches [beaconClose]
   /// from there. `beforeunload` fires either way.
   late final JSFunction _onBeforeUnload = ((web.Event _) => beaconClose()).toJS;
+
+  /// The element whose `pointerleave` means the mouse left the captured view.
+  web.Element? _leaveTarget;
+  late final JSFunction _onPointerLeave = ((web.PointerEvent e) {
+    if (e.pointerType == 'mouse') {
+      _pointer.exit();
+    }
+  }).toJS;
 
   Future<void>? _renewal;
   double _renewNotBeforeMs = 0;
@@ -137,6 +153,7 @@ class WebcodecsConnection implements PixeltraceConnection {
     final response = await _rpc.beginUpload();
     _sessionId = response.sessionId;
     _ended = false;
+    _pointer.samplesPerSecond = response.limits.pointerSamplesPerSecond;
     web.window.addEventListener('beforeunload', _onBeforeUnload);
 
     try {
@@ -184,6 +201,7 @@ class WebcodecsConnection implements PixeltraceConnection {
       }
     }
     if (resumed != null) {
+      _pointer.samplesPerSecond = resumed.limits.pointerSamplesPerSecond;
       _worker!.connect(resumed.uploadUrl);
     } else {
       await _renew();
@@ -207,6 +225,7 @@ class WebcodecsConnection implements PixeltraceConnection {
       return;
     }
     compositor.source = _canvasOf(source);
+    _watchLeave(compositor.source);
     // A capture-config change arrives as a swap too, so the ceiling rides along
     // with the canvas.
     _fps = _fpsOf(source);
@@ -261,6 +280,8 @@ class WebcodecsConnection implements PixeltraceConnection {
     // Nothing of ours may outlive dispose, so tear down unconditionally here.
     _pump?.dispose();
     _pump = null;
+    _pointer.stop();
+    _watchLeave(null);
     _compositor?.dispose();
     _compositor = null;
     _worker?.terminate();
@@ -328,6 +349,7 @@ class WebcodecsConnection implements PixeltraceConnection {
       }
       _sessionId = response.sessionId;
       _ended = false;
+      _pointer.samplesPerSecond = response.limits.pointerSamplesPerSecond;
       _startSession(response.uploadUrl);
       log.fine('uploading ingest session ${response.sessionId.id}');
     } finally {
@@ -409,11 +431,54 @@ class WebcodecsConnection implements PixeltraceConnection {
     pump.fps = _fps;
     pump.maskConfig = _maskConfig;
     pump.start();
+    _watchLeave(compositor.source);
+    _pointer.start();
   }
 
   void _stopPump() {
     _pump?.stop();
+    _pointer.stop();
+    _watchLeave(null);
     _compositor?.source = null;
+  }
+
+  FramePoint? _locate(Offset physical) {
+    final canvas = _compositor?.source;
+    if (canvas == null) {
+      return null;
+    }
+    final fit = letterboxFit(
+      srcWidth: canvas.width,
+      srcHeight: canvas.height,
+      dstWidth: kDefaultEncodeWidth,
+      dstHeight: kDefaultEncodeHeight,
+    );
+    if (fit.isEmpty) {
+      return null;
+    }
+    return pointInFit(
+      fit,
+      srcWidth: canvas.width,
+      srcHeight: canvas.height,
+      dstWidth: kDefaultEncodeWidth,
+      dstHeight: kDefaultEncodeHeight,
+      x: physical.dx,
+      y: physical.dy,
+    );
+  }
+
+  void _onPointer(PointerEventKind kind, double atMs, double x, double y) {
+    if (!_ended) {
+      _worker?.pointer(kind.name, atMs, x, y);
+    }
+  }
+
+  /// Listens for the mouse leaving the view [canvas] is drawn in, in place of
+  /// whatever was watched before.
+  void _watchLeave(web.HTMLCanvasElement? canvas) {
+    _leaveTarget?.removeEventListener('pointerleave', _onPointerLeave);
+    _leaveTarget = canvas == null ? null : flutterViewOf(canvas);
+    _leaveTarget?.addEventListener('pointerleave', _onPointerLeave);
   }
 
   void _onFrame(web.VideoFrame frame) {

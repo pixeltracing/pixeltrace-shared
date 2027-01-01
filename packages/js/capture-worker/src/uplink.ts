@@ -227,6 +227,8 @@ export class Uplink {
                   keyframe: head && fragment.keyframe,
                   durationMs: head ? fragment.durationMs : 0,
                   chunks: head ? fragment.chunks : [],
+                  events: head ? fragment.events : [],
+                  startMs: head ? BigInt(fragment.startMs) : 0n,
                   data: fragment.data.subarray(
                     partIndex * kMaxPartBytes,
                     (partIndex + 1) * kMaxPartBytes,
