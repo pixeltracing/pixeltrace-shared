@@ -1,4 +1,4 @@
-## Unreleased
+## 0.0.6
 
 - Add `PixeltraceCaptureConfig.maskConfig`.
 - A moving mask now trails by time, not by a number of frames.
@@ -9,6 +9,7 @@
 - Add clip handling, disable with `PixeltraceMaskConfig.clipToVisible`.
 - Add `PixeltraceMask.configOverride`, a `PixeltraceMaskConfig` for one mask.
 - A rotated child now displays a rotated mask, not the AABB.
+- Record pointer locations and presses.
 
 ## 0.0.5
 
