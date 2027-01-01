@@ -1,6 +1,8 @@
 syntax = "proto3";
 package pixeltrace.coord.v1;
 
+import "pixeltrace/coord/v1/events.proto";
+
 // The WebSocket envelopes of the upload path. Media bytes are fragmented MP4
 // exactly as the client's muxer emitted them, never repacked.
 //
@@ -62,6 +64,13 @@ message MediaFragment {
   // The encoded chunks inside the whole fragment, for frame measurements. Set
   // on part 0, and not populated on the frames relayed to a viewer.
   repeated ChunkFact chunks = 7;
+
+  // What the pointer did during the fragment. Set on part 0.
+  repeated PointerEvent events = 8;
+
+  // Where the fragment starts on the client's media timeline, in ms (the time
+  // in its `tfdt` box). Set on part 0.
+  uint64 start_ms = 9;
 }
 
 // One encoded chunk's measurable facts.

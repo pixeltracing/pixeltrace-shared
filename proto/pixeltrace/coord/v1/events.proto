@@ -1,0 +1,32 @@
+syntax = "proto3";
+package pixeltrace.coord.v1;
+
+// Information about a pointer event.
+message PointerEvent {
+  // time (ms) from the start of the fragment that carries the event.
+  uint32 at_ms = 1;
+
+  oneof kind {
+    // Where the pointer is.
+    FramePoint location = 2;
+
+    // A mouse button or a finger went down.
+    FramePoint down = 3;
+
+    // It came up again, or the press was cancelled.
+    FramePoint up = 4;
+
+    // The pointer left the captured view. It is not on screen again until the
+    // next event.
+    PointerExit exit = 5;
+  }
+}
+
+// Normalized frame coordinates: `x` and `y` in [0,1] across the encoded frame,
+// from its top left corner.
+message FramePoint {
+  float x = 1;
+  float y = 2;
+}
+
+message PointerExit {}

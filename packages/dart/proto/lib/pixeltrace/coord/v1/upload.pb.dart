@@ -15,6 +15,7 @@ import 'dart:core' as $core;
 import 'package:fixnum/fixnum.dart' as $fixnum;
 import 'package:protobuf/protobuf.dart' as $pb;
 
+import 'events.pb.dart' as $0;
 import 'upload.pbenum.dart';
 
 export 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
@@ -260,6 +261,8 @@ class MediaFragment extends $pb.GeneratedMessage {
     $core.int? durationMs,
     $core.List<$core.int>? data,
     $core.Iterable<ChunkFact>? chunks,
+    $core.Iterable<$0.PointerEvent>? events,
+    $fixnum.Int64? startMs,
   }) {
     final result = MediaFragment._();
     if (sequence != null) result.sequence = sequence;
@@ -269,6 +272,8 @@ class MediaFragment extends $pb.GeneratedMessage {
     if (durationMs != null) result.durationMs = durationMs;
     if (data != null) result.data = data;
     if (chunks != null) result.chunks.addAll(chunks);
+    if (events != null) result.events.addAll(events);
+    if (startMs != null) result.startMs = startMs;
     return result;
   }
 
@@ -297,6 +302,10 @@ class MediaFragment extends $pb.GeneratedMessage {
         6, _omitFieldNames ? '' : 'data', $pb.PbFieldType.OY)
     ..pPM<ChunkFact>(7, _omitFieldNames ? '' : 'chunks',
         subBuilder: ChunkFact.$_createMessage)
+    ..pPM<$0.PointerEvent>(8, _omitFieldNames ? '' : 'events',
+        subBuilder: $0.PointerEvent.$_createMessage)
+    ..a<$fixnum.Int64>(9, _omitFieldNames ? '' : 'startMs', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -386,6 +395,21 @@ class MediaFragment extends $pb.GeneratedMessage {
   /// on part 0, and not populated on the frames relayed to a viewer.
   @$pb.TagNumber(7)
   $pb.PbList<ChunkFact> get chunks => $_getList(6);
+
+  /// What the pointer did during the fragment. Set on part 0.
+  @$pb.TagNumber(8)
+  $pb.PbList<$0.PointerEvent> get events => $_getList(7);
+
+  /// Where the fragment starts on the client's media timeline, in ms (the time
+  /// in its `tfdt` box). Set on part 0.
+  @$pb.TagNumber(9)
+  $fixnum.Int64 get startMs => $_getI64(8);
+  @$pb.TagNumber(9)
+  set startMs($fixnum.Int64 value) => $_setInt64(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasStartMs() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearStartMs() => $_clearField(9);
 }
 
 /// One encoded chunk's measurable facts.

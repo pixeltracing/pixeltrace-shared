@@ -95,6 +95,15 @@ const MediaFragment$json = {
       '6': '.pixeltrace.coord.v1.ChunkFact',
       '10': 'chunks'
     },
+    {
+      '1': 'events',
+      '3': 8,
+      '4': 3,
+      '5': 11,
+      '6': '.pixeltrace.coord.v1.PointerEvent',
+      '10': 'events'
+    },
+    {'1': 'start_ms', '3': 9, '4': 1, '5': 4, '10': 'startMs'},
   ],
 };
 
@@ -104,7 +113,8 @@ final $typed_data.Uint8List mediaFragmentDescriptor = $convert.base64Decode(
     'V4GAIgASgNUglwYXJ0SW5kZXgSHQoKcGFydF9jb3VudBgDIAEoDVIJcGFydENvdW50EhoKCGtl'
     'eWZyYW1lGAQgASgIUghrZXlmcmFtZRIfCgtkdXJhdGlvbl9tcxgFIAEoDVIKZHVyYXRpb25Ncx'
     'ISCgRkYXRhGAYgASgMUgRkYXRhEjYKBmNodW5rcxgHIAMoCzIeLnBpeGVsdHJhY2UuY29vcmQu'
-    'djEuQ2h1bmtGYWN0UgZjaHVua3M=');
+    'djEuQ2h1bmtGYWN0UgZjaHVua3MSOQoGZXZlbnRzGAggAygLMiEucGl4ZWx0cmFjZS5jb29yZC'
+    '52MS5Qb2ludGVyRXZlbnRSBmV2ZW50cxIZCghzdGFydF9tcxgJIAEoBFIHc3RhcnRNcw==');
 
 @$core.Deprecated('Use chunkFactDescriptor instead')
 const ChunkFact$json = {

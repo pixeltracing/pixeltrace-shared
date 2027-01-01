@@ -168,4 +168,8 @@ message SessionLimits {
   // Recordings whose captured duration ends up shorter than this are
   // discarded at finalize instead of being kept. 0 means no minimum.
   uint32 discard_under_seconds = 3;
+
+  // The most pointer locations the client records per second. 0 means none.
+  // Presses and exits are recorded whatever this is.
+  uint32 pointer_samples_per_second = 4;
 }

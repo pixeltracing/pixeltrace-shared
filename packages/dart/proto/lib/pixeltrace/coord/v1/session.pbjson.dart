@@ -425,6 +425,13 @@ const SessionLimits$json = {
       '5': 13,
       '10': 'discardUnderSeconds'
     },
+    {
+      '1': 'pointer_samples_per_second',
+      '3': 4,
+      '4': 1,
+      '5': 13,
+      '10': 'pointerSamplesPerSecond'
+    },
   ],
 };
 
@@ -432,7 +439,9 @@ const SessionLimits$json = {
 final $typed_data.Uint8List sessionLimitsDescriptor = $convert.base64Decode(
     'Cg1TZXNzaW9uTGltaXRzEi4KE21heF9zZXNzaW9uX3NlY29uZHMYASABKA1SEW1heFNlc3Npb2'
     '5TZWNvbmRzEjAKFGlkbGVfdGltZW91dF9zZWNvbmRzGAIgASgNUhJpZGxlVGltZW91dFNlY29u'
-    'ZHMSMgoVZGlzY2FyZF91bmRlcl9zZWNvbmRzGAMgASgNUhNkaXNjYXJkVW5kZXJTZWNvbmRz');
+    'ZHMSMgoVZGlzY2FyZF91bmRlcl9zZWNvbmRzGAMgASgNUhNkaXNjYXJkVW5kZXJTZWNvbmRzEj'
+    'sKGnBvaW50ZXJfc2FtcGxlc19wZXJfc2Vjb25kGAQgASgNUhdwb2ludGVyU2FtcGxlc1BlclNl'
+    'Y29uZA==');
 
 const $core.Map<$core.String, $core.dynamic> SessionServiceBase$json = {
   '1': 'SessionService',

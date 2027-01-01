@@ -1158,6 +1158,7 @@ class SessionLimits extends $pb.GeneratedMessage {
     $core.int? maxSessionSeconds,
     $core.int? idleTimeoutSeconds,
     $core.int? discardUnderSeconds,
+    $core.int? pointerSamplesPerSecond,
   }) {
     final result = SessionLimits._();
     if (maxSessionSeconds != null) result.maxSessionSeconds = maxSessionSeconds;
@@ -1165,6 +1166,8 @@ class SessionLimits extends $pb.GeneratedMessage {
       result.idleTimeoutSeconds = idleTimeoutSeconds;
     if (discardUnderSeconds != null)
       result.discardUnderSeconds = discardUnderSeconds;
+    if (pointerSamplesPerSecond != null)
+      result.pointerSamplesPerSecond = pointerSamplesPerSecond;
     return result;
   }
 
@@ -1187,6 +1190,8 @@ class SessionLimits extends $pb.GeneratedMessage {
     ..aI(2, _omitFieldNames ? '' : 'idleTimeoutSeconds',
         fieldType: $pb.PbFieldType.OU3)
     ..aI(3, _omitFieldNames ? '' : 'discardUnderSeconds',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aI(4, _omitFieldNames ? '' : 'pointerSamplesPerSecond',
         fieldType: $pb.PbFieldType.OU3)
     ..hasRequiredFields = false;
 
@@ -1247,6 +1252,17 @@ class SessionLimits extends $pb.GeneratedMessage {
   $core.bool hasDiscardUnderSeconds() => $_has(2);
   @$pb.TagNumber(3)
   void clearDiscardUnderSeconds() => $_clearField(3);
+
+  /// The most pointer locations the client records per second. 0 means none.
+  /// Presses and exits are recorded whatever this is.
+  @$pb.TagNumber(4)
+  $core.int get pointerSamplesPerSecond => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set pointerSamplesPerSecond($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasPointerSamplesPerSecond() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearPointerSamplesPerSecond() => $_clearField(4);
 }
 
 /// Provides the public interface related to ingestion sessions.
